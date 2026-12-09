@@ -2,3 +2,5 @@ __pycache__/
 *.pyc
 data/*.tmp
 data/rag_cache/
+data/faces/
+data/cover_embeddings.json

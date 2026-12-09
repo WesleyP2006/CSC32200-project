@@ -10,8 +10,8 @@ os.environ.setdefault("TK_SILENCE_DEPRECATION", "1")  # macOS system Tk prints a
 import tkinter as tk  # noqa: E402
 from tkinter import messagebox, ttk  # noqa: E402
 
-from . import gui_chat  # noqa: E402
-from .core import accounts, catalog, reviews  # noqa: E402
+from . import gui_biometric, gui_chat, gui_search  # noqa: E402
+from .core import accounts, catalog, reviews, search  # noqa: E402
 from .errors import NoveltyError  # noqa: E402
 from .store import Store  # noqa: E402
 
@@ -182,6 +182,7 @@ class App(tk.Tk):
             self.book_table(results, books)
 
         ttk.Button(self.body, text="Search", command=go).pack(anchor="w", pady=4)
+        gui_search.image_search_bar(self, self.body, results)
         self.bind("<Return>", go)
         results.pack(fill="both", expand=True)
         go()
@@ -230,14 +231,13 @@ class App(tk.Tk):
     def chat(self):
         gui_chat.chat_screen(self)
 
-    def register(self):
-        self.heading("Create an account", "Face and voice enrolment will be added here later; for now just a name")
-        f = self.form(self.body, [("Your name", "")])
-        ttk.Button(self.body, text="Register", command=lambda: self.run(
-            accounts.register, self.store, f["Your name"].get(), then=(self.login,),
-            ok="Account created! Pick yourself in the list to log in.")).pack(anchor="w")
-
     def login(self):
+        gui_biometric.login_screen(self)
+
+    def register(self):
+        gui_biometric.register_screen(self)
+
+    def login_list(self):
         # shortcut: a dropdown stands in for face/voice recognition, replace when auth.py exists
         self.heading("Log in", "Face and voice recognition come later; pick your account for now")
         by_label = {f'{u["name"]}  ({u["role"]})': u for u in self.store.users}
@@ -308,10 +308,19 @@ class App(tk.Tk):
 
     def admin_books(self, page):
         f = self.form(page, [("Title", ""), ("Author", ""), ("Category", ""), ("Price $", ""), ("Stock", "")])
+        cover = gui_search.cover_picker(page)
+
+        def add():
+            path = cover.get()
+            if path:
+                search.check_cover(path)  # reject a bad image before the book is created
+            book = catalog.add_book(self.store, f["Title"].get(), f["Author"].get(), f["Category"].get(),
+                                    _num(f["Price $"].get(), float), _num(f["Stock"].get(), int))
+            if path:
+                search.attach_cover(self.store, DATA_DIR, book, path)
+
         ttk.Button(page, text="Add book", command=lambda: self.run(
-            catalog.add_book, self.store, f["Title"].get(), f["Author"].get(), f["Category"].get(),
-            _num(f["Price $"].get(), float), _num(f["Stock"].get(), int),
-            then=(self.admin,), ok="Book added to the catalog.")).pack(anchor="w", pady=6)
+            add, then=(self.admin,), ok="Book added to the catalog.")).pack(anchor="w", pady=6)
 
     def admin_taboo(self, page):
         ttk.Label(page, text="Comments with more than 3 of these words are blocked; fewer are starred out.",
