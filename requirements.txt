@@ -1,0 +1,12 @@
+# Part 3: biometric login + multimodal search
+numpy
+pillow
+opencv-python
+# face_recognition needs dlib, which needs CMake and a C++ compiler:
+#   macOS:   brew install cmake
+#   Windows: install "Desktop development with C++" (Visual Studio Build Tools), then pip install cmake
+#   Linux:   sudo apt install cmake build-essential
+face_recognition
+setuptools<81   # face_recognition_models still imports pkg_resources
+# CLIP image search (pulls in PyTorch; first run downloads ~600 MB)
+sentence-transformers
