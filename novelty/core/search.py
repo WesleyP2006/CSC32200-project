@@ -36,7 +36,7 @@ def _get_model():
         try:
             from sentence_transformers import SentenceTransformer
         except ImportError as e:
-            raise NoveltyError("Image search is not installed (see requirements-part3.txt)") from e
+            raise NoveltyError("Image search is not installed (see requirements.txt)") from e
         _model = SentenceTransformer("clip-ViT-B-32")  # ~600 MB download the first time
     return _model
 

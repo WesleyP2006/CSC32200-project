@@ -1,13 +1,15 @@
 # CSC32200-project — Novelty
 
-AI enabled desktop bookstore for CSC 32200. Python 3.9+, standard library only so far.
+AI enabled desktop bookstore for CSC 32200. Python 3.9+. Face login and image search need `pip install -r requirements.txt`.
 
 - Run the app: `python3 -m novelty.gui`
-- Run the tests: `python3 tests/test_core.py` and `python3 tests/test_ai.py`
+- Run the tests: `python3 tests/test_core.py`, `python3 tests/test_ai.py` and `python3 tests/test_auth.py`
 - Reset the demo data: `git checkout -- data`
 - Design: [docs/DESIGN.md](docs/DESIGN.md)
 
-Demo users (log-in dropdown): Ana (RC, $25.50), Ben (VC, $300), Admin (SU).
+- Enrol a demo user's face: `python3 -m novelty.enroll_cli Admin`
+
+Demo users (face log-in, or the account list): Ana (RC, $25.50), Ben (VC, $300), Admin (SU).
 
 ## AI features (chatbot and Ask-the-Book)
 

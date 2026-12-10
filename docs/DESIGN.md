@@ -77,13 +77,13 @@ Rules that keep it simple:
 - `register(name, face_frames | None, voice_clips | None)` — needs at least one modality; saves crops/wavs under `biometrics/<uid>/`, retrains LBPH and the voice KNN, creates the RC record with balance 0.
 - `login_face(frame)` → user or `NoveltyError("not recognized")`; suspended ⇒ `NoveltyError("account suspended")`.
 - `login_voice(clip)` — same contract.
-- Face pipeline: `yolov8n-face` (or general YOLO + "person" crop → Haar face) → grayscale 100×100 → `cv2.face.LBPHFaceRecognizer`. Confidence threshold is a constant.
+- Face pipeline (built): `yolov8n-face` finds the face → OpenCV YuNet lines up the eyes → OpenCV SFace gives 128 numbers, compared by cosine similarity. Thresholds are constants; no retraining when a user registers.
 - Voice pipeline: `librosa.feature.mfcc` mean+std → 40-dim vector → `KNeighborsClassifier(k=1)` with distance cutoff.
 - SU is seeded by `scripts/seed.py` (enrols the admin once at setup).
 
 ### `core/catalog.py`
 - `browse(category=None, author=None, since=None)`.
-- `search_text(q)` — case-insensitive substring over title/author/category.
+- Keyword search lives in `core/search.py`: `keyword_search(q)` — every word must appear in title/author/category.
 - `search_image(path)` — ORB descriptors of the query vs. a cache of each cover's descriptors; return books with ≥ N good matches, best first. Invalid image ⇒ `NoveltyError`.
 - `recommend(user)` — see §1.
 - `order_lists()` — `(to_order, no_order)` from weighted averages, books with > 3 ratings only.
@@ -154,7 +154,7 @@ Rules that keep it simple:
 
 **Login (UC-06)**
 ```
-LoginScreen ─frame──▶ auth.login_face ─▶ yolo.detect ─▶ crop ─▶ lbph.predict
+LoginScreen ─frame──▶ auth.login_face ─▶ yolo.detect ─▶ crop ─▶ sface.match
                                      ◀── user dict or NoveltyError
             session.user = user ─▶ app.refresh_sidebar()
 ```
@@ -181,7 +181,7 @@ ChatScreen ─thread─▶ chat.answer(q, user)
 |---|---|---|
 | 01 | catalog.recommend | books, ratings, transactions |
 | 02 | catalog.browse | books |
-| 03 | catalog.search_text / search_image | books, covers |
+| 03 | search.keyword_search / image_search | books, covers |
 | 04 | catalog + reviews.weighted_avg | books, ratings |
 | 05 | auth.register | users, biometrics/ |
 | 06 | auth.login_* / logout | users |
