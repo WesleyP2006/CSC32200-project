@@ -80,7 +80,8 @@ Rules that keep it simple:
 - Face pipeline (built): `yolov8n-face` finds the face → OpenCV YuNet lines up the eyes → OpenCV SFace gives 128 numbers, compared by cosine similarity. Thresholds are constants; no retraining when a user registers.
 - Voice pipeline: `librosa.feature.mfcc` mean+std → 40-dim vector → `KNeighborsClassifier(k=1)` with distance cutoff.
 - The SU's face is enrolled once with **Set up administrator** on the login screen, shown only until that is done.
-- A face that matches several accounts gets a list of just those accounts.
+- A face opens only the customer account it matches best. If it also matches the administrator, the app asks which of the two to use.
+- A face that already has a customer account cannot register another one.
 
 ### `core/catalog.py`
 - `browse(category=None, author=None, since=None)`.

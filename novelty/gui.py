@@ -314,7 +314,7 @@ class App(tk.Tk):
         self.show(self.home)
 
     def login_list(self, users):
-        """For a face that has more than one account."""
+        """For the administrator, who may have a customer account too."""
         self.heading("Log in", "Which of your accounts?")
         main, side = ui.columns(self.body)
         by_label = {f'{u["name"]} ({"VIP" if u["role"] == "VC" else ROLE_NAMES[u["role"]].lower()})': u for u in users}

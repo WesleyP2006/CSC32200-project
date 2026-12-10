@@ -9,7 +9,7 @@ AI enabled desktop bookstore for CSC 32200. Python 3.9+. Install what it needs f
 
 - Enrol a demo user's face: `python3 -m novelty.enroll_cli Admin`
 
-Everyone logs in with their face, so make your own customer account on the Register screen. The first time, press **Set up administrator** on the Log in screen to give Admin your face. If one face has several accounts, the app asks which one to use.
+Everyone logs in with their face, so make your own customer account on the Register screen. The first time, press **Set up administrator** on the Log in screen to give Admin your face. The same face can have one customer account as well as Admin, and the app then asks which one to use.
 
 ## AI features (chatbot and Ask-the-Book)
 
