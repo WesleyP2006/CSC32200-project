@@ -2,15 +2,14 @@
 
 gui.py calls image_search_bar(app, parent, results) and cover_picker(parent).
 """
-import os
 import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 from .core import search
 from .errors import NoveltyError
+from .paths import DATA_DIR
 
-DATA_DIR = os.path.join(os.path.dirname(__file__), "..", "data")  # same folder gui.py uses
 
 
 def image_search_bar(app, parent, results):

@@ -13,7 +13,7 @@ from ..errors import NoveltyError
 MATCH = 0.45      # cosine similarity needed, higher = stricter. OpenCV suggests 0.363; a login should be stricter
 MIN_SAMPLES = 2   # usable photos needed to enrol
 FACE_CONFIDENCE = 0.5   # how sure YOLO must be that something is a face
-MODELS = os.path.join(os.path.dirname(__file__), "..", "models")  # YOLO: lindevs/yolov8-face; the rest: OpenCV model zoo
+MODELS = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "models"))  # YOLO: lindevs/yolov8-face; the rest: OpenCV model zoo
 
 _models = None
 

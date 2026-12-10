@@ -2,14 +2,13 @@
 
 gui.py calls login_screen(app) and register_screen(app).
 """
-import os
 import tkinter as tk
 from tkinter import messagebox, ttk
 
 from .core import accounts, auth
 from .errors import NoveltyError
+from .paths import DATA_DIR
 
-DATA_DIR = os.path.join(os.path.dirname(__file__), "..", "data")  # same folder gui.py uses
 SNAPSHOTS = 5
 SNAPSHOT_GAP_MS = 300
 

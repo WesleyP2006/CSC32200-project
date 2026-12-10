@@ -1,0 +1,44 @@
+# Builds the Mac and Windows installers. Push a tag such as v1.0.0 to publish them as a GitHub release.
+name: installers
+on:
+  pull_request:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - {os: macos-15, file: Novelty.dmg}
+          - {os: windows-latest, file: NoveltySetup.exe}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.14"}
+      - run: pip install pyinstaller numpy pillow opencv-python
+      - run: python tests/test_core.py && python tests/test_ai.py && python tests/test_auth.py
+        shell: bash
+      - if: runner.os == 'Windows'
+        run: choco install innosetup -y --no-progress
+      - run: python installer/build.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.file }}
+          path: dist/${{ matrix.file }}
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {merge-multiple: true}
+      - run: gh release create "$GITHUB_REF_NAME" Novelty.dmg NoveltySetup.exe --title "Novelty $GITHUB_REF_NAME"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
