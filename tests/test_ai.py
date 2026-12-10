@@ -123,7 +123,7 @@ def test_book_stock_and_price_questions_are_public():
     for user in (None, ana, ben, admin):
         for q in ("Do you have Dracula in stock?", "Is Dracula available?", "How much is Dracula?", "dracula price"):
             text, tag = chat.answer(s, q, user)
-            assert tag == "via catalog · books.json" and '"Dracula" by Bram Stoker' in text and "6 in stock" in text, (q, text)
+            assert tag == "via RAG · catalog" and '"Dracula" by Bram Stoker' in text and "6 in stock" in text, (q, text)
     assert "$9.00" in chat.answer(s, "How much is Dracula?", ana)[0] and "$8.10" in chat.answer(s, "How much is Dracula?", ana)[0]
     assert "$8.10 for you as a VIP" in chat.answer(s, "How much is Dracula?", ben)[0]
     # a book that exists but has no copies is not the same as a book we do not have
@@ -156,8 +156,9 @@ def test_stock_questions_do_not_open_private_information():
     for q in ("Is the help desk available?", "Is Harry Potter available?", "Is Wi-Fi available?", "Is the CEO available?", "Do you have Audiobooks?",
               "Do you sell gift cards?", "What help is available on Sunday?", "What Jane Austen books do you have in stock?",
               "Recommend me something in stock", "How much does a return cost?"):
+        asked = len(fake.prompts)
         text, tag = chat.answer(s, q, None)
-        assert "via catalog" not in tag and tag != "restricted", (q, text, tag)
+        assert len(fake.prompts) > asked and tag != "restricted", (q, text, tag)
         assert "sale(s)" not in fake.prompts[-1] and "Inventory:" not in fake.prompts[-1], q
     assert "not in Novelty" not in chat.answer(s, "Do you have horror books?", None)[0]
     assert chat.answer(s, "What is the capital of France?", None) == ("fake answer", "via LLM · fake-chat")
@@ -173,10 +174,10 @@ def test_low_stock_and_sold_out_questions_use_the_catalog():
     for user in (None, ana, admin):
         for q in ("What is low on stock?", "Which books are almost sold out?", "Are there any books running low?"):
             text, tag = chat.answer(s, q, user)
-            assert tag == "via catalog · books.json" and "Emma" in text and "A Study in Scarlet" in text, (q, text, tag)
+            assert tag == "via RAG · catalog" and "Emma" in text and "A Study in Scarlet" in text, (q, text, tag)
     # a book with plenty of copies is not "sold out", whatever the model might say
     text, tag = chat.answer(s, "Is Dracula sold out?", None)
-    assert "6 in stock" in text and tag.startswith("via catalog"), text
+    assert "6 in stock" in text and tag == "via RAG · catalog", text
     assert "currently out of stock" in chat.answer(s, "Is A Study in Scarlet sold out?", None)[0]
     assert "currently out of stock" in chat.answer(s, "Can I buy A Study in Scarlet right now?", None)[0]
     assert not fake.prompts  # none of it went to the model

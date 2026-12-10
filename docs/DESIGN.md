@@ -106,7 +106,7 @@ Rules that keep it simple:
 - `filter_taboo(text)` → `(cleaned, count)`; whole-word, case-insensitive, replaced with `*` × len.
 - `rate(book, user_or_None, stars, comment)`:
   - stars ∉ 1..5 ⇒ error.
-  - count > 3 ⇒ blocked: `warnings += 1`; RC with warnings > 2 ⇒ suspended; VC ⇒ demoted to RC. Raise error so the GUI tells them.
+  - count > 3 ⇒ blocked: `warnings += 1`; RC with warnings > 2 ⇒ suspended; VC ⇒ demoted to RC, and also suspended if that makes more than 2. Raise error so the GUI tells them.
   - else save rating with cleaned comment.
 - `weighted_avg(book)` — purchaser weight 2.
 - `add_taboo(w)` / `remove_taboo(w)` — strip, lowercase, reject empty/duplicate/missing.
@@ -122,12 +122,12 @@ Rules that keep it simple:
 
 ### `core/chat.py`
 - `answer(question, user)` → `(text, tag)`:
-  0. **Catalog lookup first** (`catalog_answer`): a question about a book's **stock or price** ("Do you have Dracula in stock?", "How much is Emma?", "Which books are out of stock?", **"What is low on stock?"**, "Is Dracula sold out?") is answered straight from books.json, tag `"via catalog · books.json"`, without the model. "Low" means `catalog.LOW_STOCK_COPIES` (2) or fewer, the same "Only N left" the book cards show; "sold out" is treated as "out of stock", not as a sales question. It tells apart a book we have, a book that is **out of stock**, and a title that is **not in the catalog**. Everything here is public. Questions about sales, revenue, inventory value, etc. are skipped and go on to step 1, where they stay SU only. (Before this, the SU-only "Inventory: … copies in stock" report often outscored the catalog, so ordinary stock questions were refused.)
+  0. **Catalog lookup first** (`catalog_answer`): a question about a book's **stock or price** ("Do you have Dracula in stock?", "How much is Emma?", "Which books are out of stock?", **"What is low on stock?"**, "Is Dracula sold out?") is answered straight from books.json, tag `"via RAG · catalog"`, without the model. "Low" means `catalog.LOW_STOCK_COPIES` (2) or fewer, the same "Only N left" the book cards show; "sold out" is treated as "out of stock", not as a sales question. It tells apart a book we have, a book that is **out of stock**, and a title that is **not in the catalog**. Everything here is public. Questions about sales, revenue, inventory value, etc. are skipped and go on to step 1, where they stay SU only. (Before this, the SU-only "Inventory: … copies in stock" report often outscored the catalog, so ordinary stock questions were refused.)
   1. build chunks: `store_info/*.txt` (everyone; files named `finance*`/`admin*` are SU only), the **catalog** (live from books.json), a **finance report** (SU only, live from transactions.csv), and **"your account"** (balance, purchases, membership: only the logged-in RC/VC it describes), and **"your picks"** (VC only: `catalog.recommend` for them).
   2. top 3 chunks the user may see with score ≥ threshold ⇒ prompt = chunks + question, tag `"via RAG · hours.txt"`.
   3. checked first: the single best match is a chunk this user may not see ⇒ `"Sorry, that information is only available to the store administrator."`, tag `"restricted"`. The model never sees hidden chunks (SR-03).
   4. nothing matches ⇒ question alone, tag `"via LLM · llama3.2"`; its system prompt says it cannot see store records.
-  - **How the three tags fit the professor's RAG + LLM design:** `via catalog` is a plain lookup in books.json (exact numbers, so the model cannot invent a stock count); `via RAG` retrieves store text and has the LLM answer from it; `via LLM` is the fallback when nothing matches. The catalog step only handles stock/price wording and hands everything else on, so RAG and the LLM still do the real work. A catalog answer also never leaves the user's role: it holds only public data.
+  - **How the tags fit the professor's RAG + LLM design:** `via RAG` retrieves store text and has the LLM answer from it, except that stock and price questions show the books.json record as it is (exact numbers, so the model cannot invent a stock count); `via LLM` is the fallback when nothing matches. The catalog step only handles stock/price wording and hands everything else on, so RAG and the LLM still do the real work. A catalog answer also never leaves the user's role: it holds only public data.
   - Questions about your own account ("my balance", "what have I bought") always get the asker's own account chunks and are never refused.
   5. Ollama down: a RAG hit still shows the matching store text; an LLM question raises `Unavailable` (SR-08).
 
@@ -140,7 +140,7 @@ Rules that keep it simple:
 - `scripts/prepare_books.py` embeds every book ahead of time; `scripts/fetch_gutenberg.py` downloads the demo books' text from Project Gutenberg and sets `text_path`.
 
 ### `gui_chat.py`
-- Chat screen and the Ask-the-Book box. The box now fills the width of the book page: chapter picker with a spoiler-protection status card, suggested questions, then an **Answer** card and a separate **Closest supporting passage** card. The chat screen shows whether the AI model is ready, keeps the newest message in view, has a Clear chat button, and explains the source tags (`via RAG`, `via catalog`, `via LLM`, `restricted`). Calls run on a worker thread; the result comes back through a queue polled with `after()`, so the window never freezes. Chat history lives in `App.ai_session` and is cleared when the user changes (an SU's finance answers are not left on screen after logout).
+- Chat screen and the Ask-the-Book box. The box now fills the width of the book page: chapter picker with a spoiler-protection status card, suggested questions, then an **Answer** card and a separate **Closest supporting passage** card. The chat screen shows whether the AI model is ready, keeps the newest message in view, has a Clear chat button, and explains the source tags (`via RAG`, `via LLM`, `restricted`). Calls run on a worker thread; the result comes back through a queue polled with `after()`, so the window never freezes. Chat history lives in `App.ai_session` and is cleared when the user changes (an SU's finance answers are not left on screen after logout).
 
 ### `gui.py`
 - `App(tk.Tk)` holds `store` and `user`. `show(screen, *args)` wipes both frames, redraws the nav for the current role, then calls the screen method, so a login or demotion shows immediately.

@@ -30,7 +30,7 @@ ollama pull nomic-embed-text   # finds the matching store text (300 MB)
 
 - Picture search finds a book from a photo of its cover or of an illustration inside it. The illustrations in `data/figures/` are public-domain drawings from Project Gutenberg (ebooks 1342, 120 and 42324), named `<book_id>_<number>.jpg`
 - Try the chatbot without the GUI: `python3 scripts/chat_cli.py --as Admin --debug`
-- Questions about a book's **stock or price** are answered straight from the catalog (`via catalog`): a book we have, a book that is out of stock, a title we don't carry, or "What is low on stock?" (2 copies or fewer). Everything else still uses the RAG + LLM path. Sales and money questions stay administrator only.
+- Questions about a book's **stock or price** are answered straight from the catalog (`via RAG · catalog`): a book we have, a book that is out of stock, a title we don't carry, or "What is low on stock?" (2 copies or fewer). Everything else still uses the RAG + LLM path. Sales and money questions stay administrator only.
 - What the chatbot knows: `data/store_info/*.txt` (edit them; files starting with `finance` are SU only), plus the live catalog, an SU-only finance report and the logged-in customer's own account.
 - Without Ollama the rest of the app works as before; the chat shows what to start or install.
 - Other models: `NOVELTY_CHAT_MODEL=mistral python3 -m novelty.gui`

@@ -58,7 +58,7 @@ def test_taboo_filter_and_warnings():
     assert u["warnings"] == 3 and u["status"] == "suspended"
     u["role"], u["status"] = "VC", "active"
     raises(reviews.rate, s, s.books[0], u, 1, bad)
-    assert u["role"] == "RC"
+    assert u["role"] == "RC" and u["status"] == "suspended"
     raises(reviews.add_taboo, s, " DARN ")
     reviews.add_taboo(s, "Blah")
     assert "blah" in s.taboo()
