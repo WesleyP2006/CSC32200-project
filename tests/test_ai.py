@@ -13,7 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from novelty.core import accounts, askbook, chat, llm, rag  # noqa: E402
+from novelty.core import accounts, askbook, chapters, chat, llm, rag  # noqa: E402
 from novelty.errors import NoveltyError, Unavailable  # noqa: E402
 from novelty.store import Store  # noqa: E402
 
@@ -167,8 +167,9 @@ def test_ask_the_book():
     dracula["text_path"] = "texts/b0004.txt"
 
     session = {}
-    text, tag = askbook.answer(s, dracula, "Where did Harker go?", None, session)
+    text, tag, source = askbook.answer(s, dracula, "Where did Harker go?", None, session)
     assert tag == 'via RAG · text of "Dracula"' and "Jonathan Harker travelled" in fake.prompts[-1]
+    assert source == ("", "Jonathan Harker travelled to the castle of the Count.")  # this text has no chapters
     assert askbook.questions_left(None, session) == 2
     askbook.answer(s, dracula, "Who is Harker?", None, session)
     askbook.answer(s, dracula, "Tell me about the castle", None, session)
@@ -180,8 +181,60 @@ def test_ask_the_book():
     assert os.path.exists(s.path("rag_cache/book_b0004.json"))
 
     FakeOllama(chat_ok=False)
-    text, tag = askbook.answer(s, dracula, "Where did Harker go?", ana, session)
+    text, tag, _ = askbook.answer(s, dracula, "Where did Harker go?", ana, session)
     assert "Jonathan Harker travelled" in text and "Ollama is offline" in tag
+
+
+def test_chapters_of_the_demo_books():
+    expected = {"b0001": (61, "Chapter 1"), "b0002": (28, "Letter 1"), "b0003": (135, "Chapter 1"),
+                "b0004": (27, "Chapter I"), "b0005": (55, "Volume I, Chapter I"), "b0006": (34, "Part One, Chapter 1"),
+                "b0007": (16, "Chapter I"), "b0008": (14, "Part I, Chapter I")}
+    for book_id, (count, first) in expected.items():
+        with open(os.path.join(REPO, "data", "texts", book_id + ".txt"), encoding="utf-8") as f:
+            names = [name for _, name in chapters.find(f.read())]
+        assert len(names) == count and names[0] == first, (book_id, len(names), names[:2])
+    assert chapters.find("A text without any chapters.") == []
+
+
+def test_spoiler_guard():
+    s, ana, _, _ = fresh()
+    fake = FakeOllama()
+    os.makedirs(s.path("texts"))
+    filler = "\n\n".join(f"Paragraph {i} is about the weather and the long road east." for i in range(20))
+    with open(s.path("texts/b0004.txt"), "w", encoding="utf-8") as f:
+        f.write(f"DRACULA\n\nCHAPTER I\n\n{filler}\n\nHarker reached the inn at night.\n\n"
+                f"CHAPTER II\n\n{filler}\n\nCHAPTER III\n\n{filler}\n\nHarker found out the castle was a prison.")
+    book = s.books[3]
+    book["text_path"] = "texts/b0004.txt"
+    assert askbook.chapter_names(s, book) == ["Chapter I", "Chapter II", "Chapter III"]
+
+    askbook.answer(s, book, "What happened to Harker?", ana, {})  # no guard: the whole book
+    assert "castle was a prison" in fake.prompts[-1]
+    text, tag, source = askbook.answer(s, book, "What happened to Harker?", ana, {}, read_up_to=1)
+    assert "castle was a prison" not in fake.prompts[-1] and "reached the inn" in fake.prompts[-1]
+    assert tag.endswith("spoiler guard: up to Chapter I")
+    assert source == ("Chapter I", "Harker reached the inn at night.")
+
+    keyword_only = FakeOllama(embed_ok=False)  # the guard also works without the embedding model
+    askbook.answer(s, book, "Harker castle prison", ana, {}, read_up_to=2)
+    assert "castle was a prison" not in keyword_only.prompts[-1]
+
+
+def test_reading_progress_is_saved():
+    s, ana, _, _ = fresh()
+    book, visit = s.books[3], {}
+    askbook.set_reading_progress(s, None, visit, book, 2)  # a visitor: only for this visit
+    assert askbook.reading_progress(None, visit, book) == 2 and "reading" not in ana
+    askbook.set_reading_progress(s, ana, visit, book, 1)   # a customer: saved in users.json
+    saved = {u["name"]: u for u in Store(s.dir).users}["Ana"]
+    assert askbook.reading_progress(saved, {}, book) == 1
+    askbook.set_reading_progress(s, ana, visit, book, 0)   # back to the whole book
+    assert askbook.reading_progress(ana, {}, book) is None
+
+
+def test_best_sentence():
+    passage = "The night was cold. Lucy walked to the churchyard alone, and the wind was loud. Mina followed her."
+    assert askbook.best_sentence(passage, "Where did Lucy walk?").startswith("Lucy walked to the churchyard")
 
 
 def test_gutenberg_license_is_stripped():

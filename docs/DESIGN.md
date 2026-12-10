@@ -126,9 +126,12 @@ Rules that keep it simple:
   - Questions about yourself ("my", "I", "me") always get the asker's own account chunks and are never refused.
   5. Ollama down: a RAG hit still shows the matching store text; an LLM question raises `Unavailable` (SR-08).
 
-### `core/askbook.py`
-- Same retrieval over one book's `text_path` (1000-char chunks, cached in `data/rag_cache/book_<id>.json`); always answers from the 4 best passages. No text file ⇒ `NoveltyError`. Visitors get 3 questions per session (`session` dict kept by the GUI); logged-in users are unlimited.
-- `scripts/fetch_gutenberg.py` downloads the demo books' text from Project Gutenberg and sets `text_path`.
+### `core/askbook.py` (the creative feature)
+- Same retrieval over one book's `text_path`. The text is split chapter by chapter into 1000-char passages (the title page and contents before chapter 1 are left out), cached in `data/rag_cache/book_<id>.json`; answers from the 4 best passages. No text file ⇒ `NoveltyError`. Visitors get 3 questions per session (`session` dict kept by the GUI); logged-in users are unlimited.
+- **Spoiler guard:** `answer(..., read_up_to=i)` drops every passage after chapter i before the model sees anything. The reader's choice is saved in users.json for customers (`"reading": {book_id: i}`) and per visit for visitors.
+- **Source:** `answer()` returns `(text, tag, source)`; `source` is the chapter and the sentence of the best passage that shares the most words with the question, shown under the answer.
+- `core/chapters.py` finds chapter headings ("CHAPTER IV", "Letter 3", "VOLUME II" then "CHAPTER I", or just "1"). The contents page lists every chapter first, so the last place a heading appears is the real one.
+- `scripts/prepare_books.py` embeds every book ahead of time; `scripts/fetch_gutenberg.py` downloads the demo books' text from Project Gutenberg and sets `text_path`.
 
 ### `gui_chat.py`
 - Chat screen and the Ask-the-Book box on the book page. Calls run on a worker thread; the result comes back through a queue polled with `after()`, so the window never freezes. Chat history lives in `App.ai_session` and is cleared when the user changes (an SU's finance answers are not left on screen after logout).
@@ -203,11 +206,11 @@ novelty/
   store.py
   gui_chat.py       Chat screen + Ask-the-Book box
   errors.py         NoveltyError, Unavailable
-  core/  accounts.py reviews.py catalog.py chat.py askbook.py rag.py llm.py   + later: auth.py
+  core/  accounts.py reviews.py catalog.py chat.py askbook.py chapters.py rag.py llm.py   + later: auth.py
 data/               demo files are committed; `git checkout -- data` resets them
   store_info/       text the chatbot answers from (edit freely)
   rag_cache/        embedding cache, rebuilt automatically, not committed
-scripts/            chat_cli.py (terminal chat), fetch_gutenberg.py
+scripts/            chat_cli.py (terminal chat), fetch_gutenberg.py, prepare_books.py
 tests/              test_core.py, test_ai.py  (no GUI, no hardware, fake Ollama; plain asserts, no pytest needed)
 requirements.txt    later: opencv-contrib-python ultralytics librosa sounddevice scikit-learn numpy pillow ollama
 ```

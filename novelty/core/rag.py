@@ -61,6 +61,11 @@ def split(text, size=500, overlap=100):
     return chunks
 
 
+def prepare(chunks, cache_path):
+    """Embed every chunk now and cache it, so later questions are fast. Raises Unavailable without Ollama."""
+    _cached_vectors([c["text"] for c in chunks], cache_path)
+
+
 def search(question, chunks, cache_path):
     """Returns (method, [(score, chunk), ...] best first). method is "embedding" or "keyword"."""
     if not chunks:

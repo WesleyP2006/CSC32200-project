@@ -137,6 +137,19 @@ def ask_book_box(app, parent, book):
                   style="Sub.TLabel").pack(anchor="w")
         return
     s = session(app)
+
+    # Spoiler guard: the reader picks the last chapter they have read, and answers stop there
+    names = askbook.chapter_names(app.store, book)
+    pick = None
+    if names:
+        ttk.Label(box, text="Spoiler guard: I've read up to").pack(anchor="w")
+        pick = ttk.Combobox(box, values=["the whole book (spoiler guard off)"] + names, state="readonly", width=40)
+        pick.pack(anchor="w", pady=(0, 6))
+        saved = askbook.reading_progress(app.user, s, book)
+        pick.current(saved if saved and saved <= len(names) else 0)
+        pick.bind("<<ComboboxSelected>>",
+                  lambda _: askbook.set_reading_progress(app.store, app.user, s, book, pick.current()))
+
     row = ttk.Frame(box)
     row.pack(fill="x")
     question = tk.StringVar()
@@ -146,7 +159,9 @@ def ask_book_box(app, parent, book):
     button.pack(side="left")
     out = ttk.Label(box, text="", wraplength=640, justify="left")
     out.pack(anchor="w", pady=(6, 0))
-    note = ttk.Label(box, text="", style="Sub.TLabel")
+    source = ttk.Label(box, text="", style="Sub.TLabel", wraplength=640, justify="left")
+    source.pack(anchor="w")
+    note = ttk.Label(box, text="", style="Sub.TLabel", wraplength=640)
     note.pack(anchor="w")
 
     def limit_note():
@@ -164,16 +179,21 @@ def ask_book_box(app, parent, book):
             return
         button.state(["disabled"])
         out.configure(text=f"Q: {text}\nReading the book… (the first question about a book takes longer)")
+        source.configure(text="")
         note.configure(text="")
+        read_up_to = pick.current() if pick else None
 
         def done(result, error):
             if not out.winfo_exists():
                 return
             button.state(["!disabled"])
             out.configure(text=f"Q: {text}\n" + (f"A: {result[0]}" if result else error))
+            if result and result[2]:  # the sentence the answer is based on
+                where, sentence = result[2]
+                source.configure(text=f"Based on {where}: “{sentence}”" if where else f"Based on: “{sentence}”")
             note.configure(text=(f"[{result[1]}]   " if result else "") + limit_note())
 
-        in_background(app, askbook.answer, (app.store, book, text, app.user, s), done)
+        in_background(app, askbook.answer, (app.store, book, text, app.user, s, read_up_to), done)
 
     entry.bind("<Return>", ask)
     note.configure(text=limit_note())
