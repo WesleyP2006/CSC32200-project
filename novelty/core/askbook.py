@@ -12,7 +12,7 @@ from ..errors import NoveltyError, Unavailable
 from . import chapters, llm, rag
 
 VISITOR_LIMIT = 3
-TOP_K = 4
+TOP_K = 8
 NOT_FOUND = "NOT FOUND"
 _books = {}  # text file -> (chapters, passages)
 

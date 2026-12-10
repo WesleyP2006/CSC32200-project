@@ -10,6 +10,7 @@ from . import ui
 from .core import search
 from .errors import NoveltyError
 from .paths import DATA_DIR
+from .ui import px
 
 
 def image_search_bar(app, parent, results):
@@ -69,22 +70,23 @@ def cover_picker(parent):
     """The (optional) cover image of a new book. Returns a StringVar holding the chosen file path."""
     var = tk.StringVar()
     ui.put(ui.h2(parent, "Cover image"))
-    spot = ui.put(tk.Canvas(parent, height=204, width=1, bg=parent["bg"], highlightthickness=0))
+    spot = ui.put(tk.Canvas(parent, height=px(204), width=1, bg=parent["bg"], highlightthickness=0))
 
     def show(*_):
         w = spot.winfo_width()
         spot.delete("all")
         spot.picture = ui.photo(var.get(), 130, 196, outside=parent["bg"]) if var.get() else None
         if spot.picture:
-            spot.create_image(w / 2, 102, image=spot.picture)
+            spot.create_image(w / 2, px(102), image=spot.picture)
         else:
-            x, y, dashes = w - 1, 203, {"width": 2, "dash": (6, 4)}
-            for line in ((11, 1, x - 10, 1), (11, y, x - 10, y), (1, 11, 1, y - 10), (x, 11, x, y - 10)):
+            x, y, e, d, dashes = w - px(1), px(203), px(1), px(20), {"width": px(2), "dash": px((6, 4))}
+            for line in ((e + d / 2, e, x - d / 2, e), (e + d / 2, y, x - d / 2, y),
+                         (e, e + d / 2, e, y - d / 2), (x, e + d / 2, x, y - d / 2)):
                 spot.create_line(*line, fill=ui.SOFT, **dashes)
-            for left, top, start in ((1, 1, 90), (x - 20, 1, 0), (1, y - 20, 180), (x - 20, y - 20, 270)):
-                spot.create_arc(left, top, left + 20, top + 20, start=start, extent=90, style="arc", outline=ui.SOFT, **dashes)
+            for left, top, start in ((e, e, 90), (x - d, e, 0), (e, y - d, 180), (x - d, y - d, 270)):
+                spot.create_arc(left, top, left + d, top + d, start=start, extent=90, style="arc", outline=ui.SOFT, **dashes)
             words = "That image can't be read" if var.get() else "No image chosen"
-            spot.create_text(w / 2, 102, text=words, font=ui.font(), fill=ui.INK)
+            spot.create_text(w / 2, px(102), text=words, font=ui.font(), fill=ui.INK)
 
     spot.bind("<Configure>", show)
     var.trace_add("write", show)

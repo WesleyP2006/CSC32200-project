@@ -2,16 +2,25 @@
 
 gui.py calls login_screen(app) and register_screen(app).
 """
+import sys
+import threading
+import time
 import tkinter as tk
 from tkinter import messagebox
+
+from PIL import Image, ImageOps, ImageTk
 
 from . import ui
 from .core import accounts, auth
 from .errors import NoveltyError
 from .paths import DATA_DIR
+from .ui import px
 
 SNAPSHOTS = 5
 SNAPSHOT_GAP_MS = 300
+NO_PICTURE_SECONDS = 5  # a camera that another app is using opens, but never gives a picture
+
+_camera = threading.Lock()
 
 
 DARK = "#16222e"
@@ -19,76 +28,97 @@ DARK = "#16222e"
 
 class CameraPanel(tk.Canvas):
     """Live webcam picture with a face outline. .frame holds the latest RGB frame (numpy array) or None.
-    Without a camera it says why, and .cap is None."""
+    If the camera cannot be used, .problem says why."""
 
     def __init__(self, parent):
-        super().__init__(parent, height=380, width=1, bg=DARK, highlightthickness=0)
-        self.frame = self.cap = self._photo = self._job = self._size = None
+        super().__init__(parent, height=px(380), width=1, bg=DARK, highlightthickness=0)
+        self.frame = self._photo = self._shown = self._job = self._size = None
         self.problem = ""
+        self._open = True
         self.bind("<Configure>", lambda e: self._draw(e.width, e.height))
         self.bind("<Destroy>", lambda e: self.stop())
+        cap = None
+        if sys.platform == "darwin":  # a Mac only asks for permission to use the camera on the main thread
+            cap = self._start()
+        threading.Thread(target=self._watch, args=(cap,), daemon=True).start()
+        self._tick()
+
+    def _start(self):
         try:
             import cv2
-            from PIL import Image, ImageOps, ImageTk
+            return cv2.VideoCapture(0)
         except ImportError:
-            self.problem = "Camera support is not installed (see requirements.txt)"
-            return
-        self._cv2, self._Image, self._ImageOps, self._ImageTk = cv2, Image, ImageOps, ImageTk
-        self.cap = cv2.VideoCapture(0)
-        if not self.cap.isOpened():
-            self.stop()
-            self.problem = "Could not open the camera. Check that no other app is using it."
-            return
-        self._tick()
+            return None
+
+    def _watch(self, cap):
+        with _camera:
+            if cap is None and self._open:
+                cap = self._start()
+            if cap is None:
+                if self._open:
+                    self.problem = "Camera support is not installed (see requirements.txt)"
+                return
+            import cv2
+            working = time.monotonic()
+            while self._open and not self.problem:
+                ok, bgr = cap.read() if cap.isOpened() else (False, None)
+                if ok:
+                    self.frame = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+                    working = time.monotonic()
+                elif not cap.isOpened() or time.monotonic() - working > NO_PICTURE_SECONDS:
+                    self.problem = "Could not use the camera. Close any other app that is using it, then open this screen again."
+                    self.frame = None
+                time.sleep(0.03)
+            cap.release()
 
     def _draw(self, w, h):
         self._size = (w, h)
         self.delete("all")
         self.create_image(0, 0, anchor="nw", tags="video")
         if self.problem:
-            self.create_text(w / 2, h / 2, text=self.problem, width=w - 80, justify="center", font=ui.font(), fill=ui.WHITE)
+            self.create_text(w / 2, h / 2, text=self.problem, width=w - px(80), justify="center", font=ui.font(), fill=ui.WHITE)
         else:
-            x, y = w / 2 - 95, (h - 269) / 2
+            x, y = w / 2 - px(95), (h - px(269)) / 2
             for points in ((4, 50, 4, 4, 50, 4), (140, 4, 186, 4, 186, 50), (186, 180, 186, 226, 140, 226),
                            (50, 226, 4, 226, 4, 180)):
-                self.create_line(*(p + (y if i % 2 else x) for i, p in enumerate(points)), fill=ui.WHITE, width=4,
+                self.create_line(*(p + (y if i % 2 else x) for i, p in enumerate(px(points))), fill=ui.WHITE, width=px(4),
                                  capstyle="round", joinstyle="miter")
-            self.create_oval(x + 43, y + 44, x + 147, y + 180, outline=ui.WHITE, width=4)
-            self.create_text(w / 2, y + 257, text="Keep your face in the oval", font=ui.font(), fill=ui.WHITE)
-        for pic, (cx, cy) in zip(ui.corner_covers(16, self.master["bg"]), ((0, 0), (w - 16, 0), (0, h - 16), (w - 16, h - 16))):
+            self.create_oval(x + px(43), y + px(44), x + px(147), y + px(180), outline=ui.WHITE, width=px(4))
+            self.create_text(w / 2, y + px(257), text="Keep your face in the oval", font=ui.font(), fill=ui.WHITE)
+        r = px(16)
+        for pic, (cx, cy) in zip(ui.corner_covers(r, self.master["bg"]), ((0, 0), (w - r, 0), (0, h - r), (w - r, h - r))):
             self.create_image(cx, cy, image=pic, anchor="nw")
 
     def _tick(self):
-        if self.cap is None:
-            return
-        ok, bgr = self.cap.read()
-        if ok:
-            self.frame = self._cv2.cvtColor(bgr, self._cv2.COLOR_BGR2RGB)
-            if self._size:
-                img = self._ImageOps.fit(self._Image.fromarray(self.frame), self._size)
-                self._photo = self._ImageTk.PhotoImage(img)
-                self.itemconfigure("video", image=self._photo)
+        if self.problem:
+            return self._size and self._draw(*self._size)
+        if self.frame is not self._shown and self._size:
+            self._shown = self.frame
+            img = ImageOps.fit(Image.fromarray(self._shown), self._size)
+            self._photo = ImageTk.PhotoImage(img)
+            self.itemconfigure("video", image=self._photo)
         self._job = self.after(40, self._tick)
 
     def stop(self):
+        self._open = False
+        self._photo = None
         if self._job is not None:
             try:
                 self.after_cancel(self._job)
             except tk.TclError:
                 pass
             self._job = None
-        if self.cap is not None:
-            self.cap.release()
-            self.cap = None
 
 
-def _snapshots(app, cam, then):
-    """Take SNAPSHOTS frames spaced apart, then call then(frames)."""
+def _snapshots(app, cam, then, failed):
+    """Take SNAPSHOTS frames spaced apart, then call then(frames), or failed() if the camera stops working."""
     frames = []
 
     def snap():
-        if cam.cap is None:  # screen was left while capturing
+        if not cam.winfo_exists():
             return
+        if cam.problem:
+            return failed()
         if cam.frame is not None:
             frames.append(cam.frame.copy())
         if len(frames) < SNAPSHOTS:
@@ -154,14 +184,16 @@ def register_screen(app, admin=None):
                             " You can now log in with your face.")
         app.show(app.login)
 
+    def failed():
+        busy["on"] = False
+        messagebox.showerror("Novelty", cam.problem)
+
     def go():
         if busy["on"]:
             return
         if not admin and not name.get().strip():
             return messagebox.showerror("Novelty", "Name is required")
-        if cam.cap is None:
-            return messagebox.showerror("Novelty", cam.problem)
         busy["on"] = True
-        _snapshots(app, cam, finish)
+        _snapshots(app, cam, finish, failed)
 
     ui.put(ui.Button(box, button, go))

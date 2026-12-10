@@ -3,6 +3,7 @@
 AppId=WHJJN.Novelty
 AppName=Novelty
 AppVersion=1.0.0
+AppPublisher=Team WHJJN
 DefaultDirName={autopf}\Novelty
 PrivilegesRequired=lowest
 DisableProgramGroupPage=yes
@@ -10,6 +11,8 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\dist
 OutputBaseFilename=NoveltySetup
+SetupIconFile=icon.ico
+WizardSmallImageFile=wizard.bmp
 UninstallDisplayIcon={app}\Novelty.exe
 
 [Files]
