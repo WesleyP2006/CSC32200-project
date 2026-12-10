@@ -2,11 +2,10 @@
 
 answer() returns (text, tag). The tag says where the answer came from:
   "via RAG · hours.txt"   matching store information was retrieved and given to the model
-  "LLM · llama3.2"        nothing in the store information matched; the model answered on its own
+  "via LLM · llama3.2"    nothing in the store information matched; the model answered on its own
   "restricted"            the best match is information this user may not see (SR-01, SR-03)
-  "off topic"             not about books, reading or the store (math homework, code, ...): politely refused
 
-Questions about yourself ("my balance", "what have I bought") always get your own account record, even when
+Questions about your account ("my balance", "what have I bought") always get your own account record, even when
 it scores below the threshold, and are never refused: they are about your own data.
 
 What the chatbot can draw on, and who may see it:
@@ -26,19 +25,19 @@ from .reviews import weighted_avg
 TOP_K = 3                              # store chunks given to the model per question
 SU_ONLY_FILES = ("finance", "admin")   # store_info files whose names start with these are SU only
 ABOUT_ME = {"i", "me", "my", "mine", "myself", "im", "ive"}
+# "me" alone is not enough: "tell me the capital of France" must go to the LLM
+ABOUT_ACCOUNT = set(rag.terms("account balance money wallet deposit bought buy purchase spent paid order vip member "
+                              "membership discount warning status suspended fined role"))
 
 RAG_SYSTEM = ("You are the assistant of Novelty, a small bookstore desktop app. Answer the question using only "
               "the store information below. Keep it short: one to four sentences. If the information does not "
               "answer the question, say that you don't have that information.")
-OFF_TOPIC = "OFF TOPIC"
-LLM_SYSTEM = ("You are the assistant of Novelty, a small bookstore desktop app. You only help with books, authors, "
-              "reading and literature, and with this store. Answer those questions directly and briefly, in one to "
-              "four sentences, with no disclaimer. You cannot see this store's own records, so ONLY when the "
-              "question is about this store's hours, books, prices, stock, sales, money or someone's account, say "
-              "that you don't have that information. If the question is about anything else, such as math, "
-              f"homework, coding or writing essays, reply with only these two words: {OFF_TOPIC}")
+LLM_SYSTEM = ("You are the assistant of Novelty, a small bookstore desktop app. Answer the question directly and "
+              "briefly, in one to four sentences. General-knowledge questions are fine: just answer them, with no "
+              "disclaimer. You cannot see this store's own records, so ONLY when the question is about this "
+              "store's hours, books, prices, stock, sales, money or someone's account, say that you don't have "
+              "that information.")
 RESTRICTED = "Sorry, that information is only available to the store administrator."
-OFF_TOPIC_REPLY = "Sorry, I can only help with books, reading and the Novelty store."
 
 
 def answer(store, question, user):
@@ -47,7 +46,8 @@ def answer(store, question, user):
         raise NoveltyError("Type a question first")
     method, scored = rag.search(question, documents(store, user), cache_path(store))
     limit = rag.THRESHOLD[method]
-    about_me = bool(ABOUT_ME & set(re.findall(r"[a-z]+", question.lower().replace("'", ""))))
+    words = set(re.findall(r"[a-z]+", question.lower().replace("'", "")))
+    about_me = bool(ABOUT_ME & words and ABOUT_ACCOUNT & set(rag.terms(question)))
     if not about_me and scored and scored[0][0] >= limit and not can_see(user, scored[0][1]):
         return RESTRICTED, "restricted"  # refused before the model ever sees the hidden text
     hits = [c for s, c in scored if s >= limit and can_see(user, c)][:TOP_K]
@@ -55,10 +55,7 @@ def answer(store, question, user):
         mine = [c for _, c in scored if c["owner"] is not None and can_see(user, c)]
         hits = mine + [c for c in hits if c not in mine]
     if not hits:
-        reply = llm.chat(LLM_SYSTEM, question)
-        if reply.strip(" .*\"'").upper().startswith(OFF_TOPIC):
-            return OFF_TOPIC_REPLY, "off topic"
-        return reply, f"LLM · {llm.CHAT_MODEL}"
+        return llm.chat(LLM_SYSTEM, question), f"via LLM · {llm.CHAT_MODEL}"
 
     tag = "via RAG · " + ", ".join(dict.fromkeys(c["source"] for c in hits))
     if method == "keyword":
