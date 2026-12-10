@@ -23,7 +23,7 @@ class CameraPanel(ttk.Frame):
             import cv2
             from PIL import Image, ImageTk
         except ImportError as e:
-            raise NoveltyError("Camera support is not installed (see requirements-part3.txt)") from e
+            raise NoveltyError("Camera support is not installed (see requirements.txt)") from e
         self._cv2, self._Image, self._ImageTk = cv2, Image, ImageTk
         self._size = (width, height)
         self.cap = cv2.VideoCapture(0)

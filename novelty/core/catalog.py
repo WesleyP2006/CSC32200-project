@@ -1,4 +1,4 @@
-"""UC-01 recommend, UC-02 browse, UC-03 text search, UC-12 add book, UC-15 order lists."""
+"""UC-01 recommend, UC-02 browse, UC-12 add book, UC-15 order lists."""
 from datetime import date
 
 from ..errors import NoveltyError
@@ -10,12 +10,6 @@ def browse(store, category="", author="", since=""):
             if (not category or b["category"].lower() == category.lower())
             and (not author or author.lower() in b["author"].lower())
             and (not since or b["date_added"] >= since)]
-
-
-def search_text(store, q):
-    q = q.lower()
-    return [b for b in store.books
-            if q in b["title"].lower() or q in b["author"].lower() or q in b["category"].lower()]
 
 
 def recommend(store, user):

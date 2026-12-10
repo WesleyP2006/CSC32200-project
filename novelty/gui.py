@@ -176,7 +176,7 @@ class App(tk.Tk):
                 w.destroy()
             q = f["Keyword"].get().strip()
             cat = "" if f["Category"].get() == "Any" else f["Category"].get()
-            books = (catalog.search_text(self.store, q) if q
+            books = (search.keyword_search(self.store, q) if q
                      else catalog.browse(self.store, cat, f["Author"].get(), f["Added since (YYYY-MM-DD)"].get()))
             ttk.Label(results, text=f"{len(books)} book(s)").pack(anchor="w")
             self.book_table(results, books)
