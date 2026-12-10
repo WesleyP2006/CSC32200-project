@@ -43,11 +43,31 @@ LLM_SYSTEM = ("You are the assistant of Novelty, a small bookstore desktop app. 
               "that information.")
 RESTRICTED = "Sorry, that information is only available to the store administrator."
 
+# Public catalog questions ("is Dracula in stock?", "how much is Emma?") are answered straight from books.json.
+# Without this, the SU-only finance report ("Inventory: 32 copies in stock...") often scored higher than the
+# catalog, so ordinary customers were refused. Questions about sales or money are not handled here.
+STOCK_PRICE = re.compile(r"\b(in stock|stock|available|availability|copies|price|prices|cost|costs|how much|"
+                         r"for sale|can i (buy|get|order)|do you (have|sell|carry)|have you got)\b")
+PRIVATE_MONEY = re.compile(r"\b(sold|sales?|sell(ing)?|revenue|profit|earn\w*|income|worth|value|"
+                           r"best ?sellers?|inventory|finances?|transactions?)\b")
+# "what is low on stock?", "is Emma almost sold out?": public too, it is the same "Only N left" the cards show
+LOW_STOCK = re.compile(r"\b(low (on|in) stock|low stock|stock (is |are )?(running )?low|running (low|out)|"
+                       r"(almost|nearly) (out|gone)|few (copies )?left|last copies|selling out)\b")
+# "do you have <X> in stock", "is <X> available", "do you carry <X>": X is what the customer is looking for
+LOOKING_FOR = (re.compile(r"\bdo you (?:have|sell|carry|stock)\s+(.+?)(?:\s+(?:in stock|available|for sale|in the store|"
+                          r"in your store|at the store|in the catalog))?\s*[?.!]*$"),
+               re.compile(r"\bhave you got\s+(.+?)(?:\s+in stock)?\s*[?.!]*$"),
+               re.compile(r"\bis\s+(.+?)\s+(?:in stock|available|for sale)\s*[?.!]*$"))
+NOT_A_TITLE = {"any", "anything", "some", "something", "many", "more", "enough", "books", "book", "novels", "copies"}
+
 
 def answer(store, question, user):
     question = question.strip()
     if not question:
         raise NoveltyError("Type a question first")
+    found = catalog_answer(store, question, user)
+    if found:
+        return found
     method, scored = rag.search(question, documents(store, user), cache_path(store))
     limit = rag.THRESHOLD[method]
     words = set(re.findall(r"[a-z]+", question.lower().replace("'", "")))
@@ -74,6 +94,77 @@ def answer(store, question, user):
         return llm.chat(system, f"Store information:\n{context}\n\nQuestion: {question}"), tag
     except Unavailable:  # SR-08: retrieval still works without the model, so show what was found
         return hits[0]["text"], tag + " · Ollama is offline, showing the matching store text"
+
+
+def catalog_answer(store, question, user):
+    """Stock and price of a book, from the catalog records. Returns (text, tag), or None if this is not that
+    kind of question (the normal RAG / LLM path then handles it). Everyone may see this: it is public."""
+    q = " ".join(re.sub(r"[^a-z0-9' ]", " ", question.lower().replace("’", "'")).split())
+    q = re.sub(r"\bsold out\b", "out of stock", q)  # "sold out" is about stock, not about sales
+    low = LOW_STOCK.search(q)
+    if not store.books or PRIVATE_MONEY.search(q) or not (low or STOCK_PRICE.search(q)):
+        return None
+    tag = "via catalog · books.json"
+    named = [b for b in store.books if _mentions(q, b["title"])]
+    if named:
+        return "\n".join(_book_line(b, user) for b in named[:3]), tag
+    if low:  # no book named: the ones with few copies left, and the ones already out
+        few = [b for b in store.books if 0 < b["stock"] <= catalog.LOW_STOCK_COPIES]
+        out = [b for b in store.books if not b["stock"]]
+        parts = [f'Low on stock (at most {catalog.LOW_STOCK_COPIES} copies): '
+                 + "; ".join(f'"{b["title"]}" ({b["stock"]} left)' for b in few) + "." if few else
+                 f"No book has {catalog.LOW_STOCK_COPIES} or fewer copies left right now."]
+        if out:
+            parts.append("Out of stock: " + "; ".join(f'"{b["title"]}"' for b in out) + ".")
+        return " ".join(parts), tag
+    # a list of the books that are in or out of stock
+    listing = re.search(r"\b(?:which|what|any|list|show)\b.*\b(out of stock|in stock|available)\b", q)
+    if listing and not re.search(r"\bdo you (have|sell|carry)\b", q):
+        out = listing.group(1) == "out of stock"
+        books = [b for b in store.books if (b["stock"] == 0) == out]
+        what = "out of stock" if out else "in stock"
+        if not books:
+            return f"No books are {what} right now.", tag
+        return f"Books {what}: " + "; ".join(
+            f'"{b["title"]}"' + ("" if out else f' ({b["stock"]})') for b in books) + ".", tag
+    # "do you have X in stock?" where X is not one of our books
+    for pattern in LOOKING_FOR:
+        m = pattern.search(q)
+        if m and m.group(1).split()[0] not in NOT_A_TITLE and _asks_about_a_book(q, m.group(1), question, store):
+            return (f'Sorry, "{m.group(1).title()}" is not in Novelty\'s catalog, so we do not have it. '
+                    "You can browse the books we do have on the Browse page."), tag
+    return None
+
+
+def _mentions(q, title):
+    """True if the question names the book: its whole title, ignoring case and punctuation. The title's
+    leading 'The' or 'A' is optional ("is time machine in stock?"), but a lone word like 'Emma' needs a match
+    of its own word so "Emmanuel" does not count."""
+    t = " ".join(re.sub(r"[^a-z0-9' ]", " ", title.lower()).split())
+    short = re.sub(r"^(the|a|an) ", "", t)
+    return any(re.search(rf"(?<![a-z0-9]){re.escape(name)}(?![a-z0-9])", q) for name in {t, short} if len(name) > 3)
+
+
+def _asks_about_a_book(q, subject, original, store):
+    """Only call something a missing book when the question clearly looks for a book, not a store service
+    ("is the help desk available?") or a whole kind of books ("do you have horror books?"). "In stock" or
+    "for sale" settle it; with weaker wording ("available", "do you carry") the title must be capitalized."""
+    kinds = {w for b in store.books for w in (b["category"] + " " + b["author"]).lower().split()}
+    if set(subject.split()) & (kinds | {"books", "novels"}):
+        return False
+    if re.search(r"\b(in stock|for sale|copies)\b", q):
+        return True
+    return any(w[0].isupper() for w in original.split()[1:] if w[0].isalpha())
+
+
+def _book_line(b, user):
+    """One book as plain text: price (VIP price for VIPs), stock, and the real difference between 'out of
+    stock' and 'not in the catalog'."""
+    vip = b["price"] * (1 - accounts.VIP_DISCOUNT)
+    price = (f"${vip:.2f} for you as a VIP (list price ${b['price']:.2f})" if user and user["role"] == "VC"
+             else f"${b['price']:.2f} (VIP customers pay ${vip:.2f})")
+    stock = f'{b["stock"]} in stock' if b["stock"] else "currently out of stock"
+    return f'"{b["title"]}" by {b["author"]}: {price}, {stock}.'
 
 
 def can_see(user, chunk):

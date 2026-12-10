@@ -49,6 +49,8 @@ def fresh():
     """A copy of the committed demo data (store_info included) in a temp folder."""
     d = os.path.join(tempfile.mkdtemp(), "data")
     shutil.copytree(os.path.join(REPO, "data"), d, ignore=shutil.ignore_patterns("rag_cache", "texts"))
+    with open(os.path.join(d, "transactions.csv"), "w") as f:  # demo sales made while trying the app must not leak into tests
+        f.write("transaction_id,user_id,type,book_id,amount,timestamp\n")
     s = Store(d)
     users = {u["name"]: u for u in s.users}
     return s, users["Ana"], users["Ben"], users["Admin"]
@@ -111,6 +113,67 @@ def test_finance_only_for_su():
     # refused even though Ana's own balance chunk also passes the threshold: the hidden report matched best
     assert chat.answer(s, "What is the revenue and the balance?", ana) == (chat.RESTRICTED, "restricted")
     assert len(fake.prompts) == 1  # the model never saw the finance report for them
+
+
+def test_book_stock_and_price_questions_are_public():
+    s, ana, ben, admin = fresh()
+    fake = FakeOllama()
+    s.books[0]["stock"] = 4  # the demo data may have been changed by hand: set what the test relies on
+    s.books[7]["stock"] = 0
+    for user in (None, ana, ben, admin):
+        for q in ("Do you have Dracula in stock?", "Is Dracula available?", "How much is Dracula?", "dracula price"):
+            text, tag = chat.answer(s, q, user)
+            assert tag == "via catalog · books.json" and '"Dracula" by Bram Stoker' in text and "6 in stock" in text, (q, text)
+    assert "$9.00" in chat.answer(s, "How much is Dracula?", ana)[0] and "$8.10" in chat.answer(s, "How much is Dracula?", ana)[0]
+    assert "$8.10 for you as a VIP" in chat.answer(s, "How much is Dracula?", ben)[0]
+    # a book that exists but has no copies is not the same as a book we do not have
+    text, tag = chat.answer(s, "Do you have A Study in Scarlet in stock?", None)
+    assert "currently out of stock" in text and "not in Novelty" not in text
+    text, tag = chat.answer(s, "Do you have Harry Potter in stock?", None)
+    assert 'not in Novelty\'s catalog' in text and "restricted" not in tag and "administrator" not in text
+    assert "not in Novelty" in chat.answer(s, "do you have harry potter in stock", ana)[0]
+    assert "not in Novelty" in chat.answer(s, "Is Harry Potter available?", None)[0]
+    assert "Books out of stock" in chat.answer(s, "Which books are out of stock?", None)[0]
+    assert not fake.prompts  # all of these came from the catalog records, not the model
+
+
+def test_stock_questions_do_not_open_private_information():
+    s, ana, _, admin = fresh()
+    fake = FakeOllama()
+    for q in ("How many copies of Dracula have been sold?", "What is the revenue from Dracula?",
+              "How much is the inventory worth?"):
+        for user in (None, ana):
+            text, tag = chat.answer(s, q, user)
+            assert tag == "restricted" or "finance report" not in tag, (q, tag)
+            assert "sale(s)" not in "".join(fake.prompts) and "Customer accounts" not in "".join(fake.prompts), q
+    assert chat.answer(s, "What is my balance?", ana)[1].startswith("via RAG · your account")
+    assert chat.answer(s, "What is Ben's balance?", ana)[1].startswith("via RAG · your account")
+    assert "300.00" not in fake.prompts[-1]
+    # services and kinds of books are not mistaken for missing titles; general questions still reach the model
+    assert "not in Novelty" not in chat.answer(s, "Is the help desk available?", None)[0]
+    assert "not in Novelty" not in chat.answer(s, "Do you have horror books?", None)[0]
+    assert chat.answer(s, "What is the capital of France?", None) == ("fake answer", "via LLM · fake-chat")
+
+
+def test_low_stock_and_sold_out_questions_use_the_catalog():
+    """'What is low on stock?' used to reach the model and get "I don't have that information"; 'sold out' was
+    mistaken for a sales question. Both are plain catalog questions (the same "Only N left" the cards show)."""
+    s, ana, _, admin = fresh()
+    for b, copies in zip(s.books, (4, 4, 3, 6, 2, 8, 5, 0)):  # set what the test relies on (demo data may change)
+        b["stock"] = copies
+    fake = FakeOllama()
+    for user in (None, ana, admin):
+        for q in ("What is low on stock?", "Which books are almost sold out?", "Are there any books running low?"):
+            text, tag = chat.answer(s, q, user)
+            assert tag == "via catalog · books.json" and "Emma" in text and "A Study in Scarlet" in text, (q, text, tag)
+    # a book with plenty of copies is not "sold out", whatever the model might say
+    text, tag = chat.answer(s, "Is Dracula sold out?", None)
+    assert "6 in stock" in text and tag.startswith("via catalog"), text
+    assert "currently out of stock" in chat.answer(s, "Is A Study in Scarlet sold out?", None)[0]
+    assert "currently out of stock" in chat.answer(s, "Can I buy A Study in Scarlet right now?", None)[0]
+    assert not fake.prompts  # none of it went to the model
+    # sales questions that use the word "sold" are still private
+    assert chat.catalog_answer(s, "How many copies of Dracula have been sold?", None) is None
 
 
 def test_customer_sees_only_own_account():
@@ -247,14 +310,53 @@ def test_no_source_when_the_book_does_not_answer():
     FakeOllama()
     os.makedirs(s.path("texts"))
     with open(s.path("texts/b0004.txt"), "w", encoding="utf-8") as f:
-        f.write("CHAPTER I\n\nHarker left.\n\nCHAPTER II\n\nHe arrived.\n\nCHAPTER III\n\nHe stayed.")
+        f.write("CHAPTER I\n\nHarker left and wrote a letter.\n\nCHAPTER II\n\nHe arrived.\n\nCHAPTER III\n\nHe stayed.")
     s.books[3]["text_path"] = "texts/b0004.txt"
     for reply in ("NOT FOUND", "Not found.", "**NOT FOUND**"):
         llm.chat = lambda *a, reply=reply: reply
-        text, _, source = askbook.answer(s, s.books[3], "What is the capital of Japan?", ana, {}, read_up_to=1)
+        text, _, source = askbook.answer(s, s.books[3], "Why did Harker leave?", ana, {}, read_up_to=1)
         assert source is None and "up to Chapter I doesn't" in text, text
     llm.chat = lambda *a: "The letter was not found by Harker."
     assert askbook.answer(s, s.books[3], "Where was the letter?", ana, {})[2]
+
+
+def test_unsupported_question_is_not_sent_to_the_model():
+    s, ana, _, _ = fresh()
+    fake = FakeOllama()
+    os.makedirs(s.path("texts"))
+    with open(s.path("texts/b0004.txt"), "w", encoding="utf-8") as f:
+        f.write("CHAPTER I\n\nHarker reached the inn at night.\n\nCHAPTER II\n\nHarker met the Count at the castle.\n\nCHAPTER III\n\nHe left.")
+    book = s.books[3]
+    book["text_path"] = "texts/b0004.txt"
+    visit = {}
+    text, tag, source = askbook.answer(s, book, "Who is Elizabeth Bennet?", None, visit)
+    assert source is None and tag.startswith("no answer") and "can't find anything about that in this book" in text
+    assert not fake.prompts and askbook.questions_left(None, visit) == 3  # no model call, so no question used
+    assert askbook.answer(s, book, "?!", ana, {})[1] == "no answer" and not fake.prompts
+    # a character that only appears in a later chapter is unknown to a reader who has not got there yet
+    text, tag, _ = askbook.answer(s, book, "Who is the Count?", ana, {}, read_up_to=1)
+    assert "up to Chapter I" in text and not fake.prompts
+    assert askbook.answer(s, book, "Who is the Count?", ana, {}, read_up_to=2)[0] == "fake answer"
+    # a reasonable question in other words ("villain" is not in the text) is not turned away: the model decides
+    text, tag, _ = askbook.answer(s, book, "Who is the villain?", ana, {}, read_up_to=1)
+    assert text == "fake answer" and len(fake.prompts) == 2
+    assert "spoiler" in askbook.SPOILER_NOTE.lower() and "cannot be guaranteed" in askbook.SPOILER_NOTE
+
+
+def test_only_chapters_up_to_the_reading_progress_reach_the_model():
+    s, ana, _, _ = fresh()
+    fake = FakeOllama()
+    os.makedirs(s.path("texts"))
+    with open(s.path("texts/b0004.txt"), "w", encoding="utf-8") as f:
+        f.write("\n\n".join(f"CHAPTER {n}\n\nHarker went to place number {n} and wrote about the Count."
+                            for n in ("I", "II", "III")))
+    book = s.books[3]
+    book["text_path"] = "texts/b0004.txt"
+    for upto, later in ((1, ("place number II", "place number III")), (2, ("place number III",))):
+        askbook.answer(s, book, "Where did Harker go?", ana, {}, read_up_to=upto)
+        assert not any(w in fake.prompts[-1] for w in later), (upto, fake.prompts[-1])
+    askbook.answer(s, book, "Where did Harker go?", ana, {})
+    assert "place number III" in fake.prompts[-1]  # the whole book when no chapter is chosen
 
 
 def test_reading_progress_is_saved():
@@ -272,6 +374,8 @@ def test_reading_progress_is_saved():
 def test_best_sentence():
     passage = "The night was cold. Lucy walked to the churchyard alone, and the wind was loud. Mina followed her."
     assert askbook.best_sentence(passage, "Where did Lucy walk?").startswith("Lucy walked to the churchyard")
+    heading = "CHAPTER I JONATHAN HARKER'S JOURNAL (_Kept in shorthand._) _3 May. Harker left the town of Bistritz at dawn."
+    assert askbook.best_sentence(heading, "Where did Jonathan Harker go?").startswith("Harker left the town")  # not the title
 
 
 def test_gutenberg_license_is_stripped():

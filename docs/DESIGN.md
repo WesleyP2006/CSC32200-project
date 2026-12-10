@@ -84,12 +84,13 @@ Rules that keep it simple:
 - A face that already has a customer account cannot register another one.
 
 ### `core/catalog.py`
-- `browse(category=None, author=None, since=None)`.
-- Keyword search lives in `core/search.py`: `keyword_search(q)` — every word must appear in title/author/category.
+- `browse(category, author, since, keyword, sort)` — **every filter that is filled in applies together** (keyword, category, author substring, added-since date). `since` goes through `parse_date()` ("YYYY-MM-DD"; anything else ⇒ `NoveltyError`). `sort` is one of `SORTS` (best match = keyword relevance, newest, title, price, rating); sorting never adds or removes books.
+- Keyword search lives in `core/search.py`: `keyword_search(q)` — every word must appear in title/author/category. `browse()` calls it, then applies the other filters to its result.
 - Picture search lives there too: `image_search(photo)` compares the photo's ORB features with each cover's; returns books with ≥ 25 matches, best first, or none. Invalid image ⇒ `NoveltyError`.
-- `recommend(user)` — see §1.
+- `recommend(user)` — see §1. `recommend_with_reasons(user)` returns the same three books with a one-line reason ("Popular: 13 copies sold, 4 views" or "Because you buy and browse Romance"): both numbers are counted from books.json and views.json, nothing is guessed.
 - `order_lists()` — `(to_order, no_order)` from weighted averages, books with > 3 ratings only.
 - `add_book(fields)` — validate, `next_id("b")`, append, save.
+- `check_text(path)` / `attach_text(book, path)` — the optional plain-text file in the Add Book form: must be a non-empty `.txt` (≤ 30 MB, no binary data); it is copied to `data/texts/<book_id>.txt` and `text_path` is set, so Ask-the-Book works for new books. Checked before the book is created, like the cover.
 
 ### `core/accounts.py`
 - `deposit(user, amount)` — amount > 0 else error; update, save, CSV row.
@@ -121,22 +122,25 @@ Rules that keep it simple:
 
 ### `core/chat.py`
 - `answer(question, user)` → `(text, tag)`:
+  0. **Catalog lookup first** (`catalog_answer`): a question about a book's **stock or price** ("Do you have Dracula in stock?", "How much is Emma?", "Which books are out of stock?", **"What is low on stock?"**, "Is Dracula sold out?") is answered straight from books.json, tag `"via catalog · books.json"`, without the model. "Low" means `catalog.LOW_STOCK_COPIES` (2) or fewer, the same "Only N left" the book cards show; "sold out" is treated as "out of stock", not as a sales question. It tells apart a book we have, a book that is **out of stock**, and a title that is **not in the catalog**. Everything here is public. Questions about sales, revenue, inventory value, etc. are skipped and go on to step 1, where they stay SU only. (Before this, the SU-only "Inventory: … copies in stock" report often outscored the catalog, so ordinary stock questions were refused.)
   1. build chunks: `store_info/*.txt` (everyone; files named `finance*`/`admin*` are SU only), the **catalog** (live from books.json), a **finance report** (SU only, live from transactions.csv), and **"your account"** (balance, purchases, membership: only the logged-in RC/VC it describes), and **"your picks"** (VC only: `catalog.recommend` for them).
   2. top 3 chunks the user may see with score ≥ threshold ⇒ prompt = chunks + question, tag `"via RAG · hours.txt"`.
   3. checked first: the single best match is a chunk this user may not see ⇒ `"Sorry, that information is only available to the store administrator."`, tag `"restricted"`. The model never sees hidden chunks (SR-03).
   4. nothing matches ⇒ question alone, tag `"via LLM · llama3.2"`; its system prompt says it cannot see store records.
+  - **How the three tags fit the professor's RAG + LLM design:** `via catalog` is a plain lookup in books.json (exact numbers, so the model cannot invent a stock count); `via RAG` retrieves store text and has the LLM answer from it; `via LLM` is the fallback when nothing matches. The catalog step only handles stock/price wording and hands everything else on, so RAG and the LLM still do the real work. A catalog answer also never leaves the user's role: it holds only public data.
   - Questions about your own account ("my balance", "what have I bought") always get the asker's own account chunks and are never refused.
   5. Ollama down: a RAG hit still shows the matching store text; an LLM question raises `Unavailable` (SR-08).
 
 ### `core/askbook.py` (the creative feature)
+- **Unsupported questions** (`is_covered`): a question with a word in common with the allowed chapters, or about the book as a whole ("main characters", "the story"), always goes through. With no word in common it is still sent on (so "Who is the villain?" is not wrongly rejected), **unless it names someone or somewhere** (a capitalised word that is not the first word, such as "Elizabeth Bennet" in Dracula, or a character who only appears in a later chapter): then the answer cannot be in the text, the model is not asked, the answer says it can't find that in the book (up to the chosen chapter), tag `"no answer · …"`, and no visitor question is used. Everything else is left to the model, which is told to reply `NOT FOUND` when the passages do not answer. Spoiler protection is described as best effort (`SPOILER_NOTE`): the model only sees passages up to the chosen chapter, but may know the story from training.
 - Same retrieval over one book's `text_path`. The text is split chapter by chapter into 1000-char passages (the title page and contents before chapter 1 are left out), cached in `data/rag_cache/book_<id>.json`; answers from the 4 best passages. No text file ⇒ `NoveltyError`. Visitors get 3 questions per session (`session` dict kept by the GUI); logged-in users are unlimited.
 - **Spoiler guard:** `answer(..., read_up_to=i)` drops every passage after chapter i before the model sees anything. The reader's choice is saved in users.json for customers (`"reading": {book_id: i}`) and per visit for visitors.
-- **Source:** `answer()` returns `(text, tag, source)`; `source` is the chapter and the sentence of the best passage that shares the most words with the question, shown under the answer as the closest passage. It is `None` when the model says the book doesn't answer the question.
+- **Source:** `answer()` returns `(text, tag, source)`; `source` is the chapter and the sentence, among the passages the model saw, that shares the most words with the question and the answer (chapter headings are skipped), shown beside the answer as the **closest supporting passage** (the closest retrieved text, which supports the answer but is not guaranteed to be the exact place it came from). It is `None` when the model says the book doesn't answer the question.
 - `core/chapters.py` finds chapter headings ("CHAPTER IV", "Letter 3", "VOLUME II" then "CHAPTER I", or just "1"). The contents page lists every chapter first, so the last place a heading appears is the real one.
 - `scripts/prepare_books.py` embeds every book ahead of time; `scripts/fetch_gutenberg.py` downloads the demo books' text from Project Gutenberg and sets `text_path`.
 
 ### `gui_chat.py`
-- Chat screen and the Ask-the-Book box on the book page. Calls run on a worker thread; the result comes back through a queue polled with `after()`, so the window never freezes. Chat history lives in `App.ai_session` and is cleared when the user changes (an SU's finance answers are not left on screen after logout).
+- Chat screen and the Ask-the-Book box. The box now fills the width of the book page: chapter picker with a spoiler-protection status card, suggested questions, then an **Answer** card and a separate **Closest supporting passage** card. The chat screen shows whether the AI model is ready, keeps the newest message in view, has a Clear chat button, and explains the source tags (`via RAG`, `via catalog`, `via LLM`, `restricted`). Calls run on a worker thread; the result comes back through a queue polled with `after()`, so the window never freezes. Chat history lives in `App.ai_session` and is cleared when the user changes (an SU's finance answers are not left on screen after logout).
 
 ### `gui.py`
 - `App(tk.Tk)` holds `store` and `user`. `show(screen, *args)` wipes both frames, redraws the nav for the current role, then calls the screen method, so a login or demotion shows immediately.
@@ -229,4 +233,7 @@ requirements.txt    later: opencv-contrib-python ultralytics librosa sounddevice
 
 - Does the SU need to be able to *buy*? Table 1 says no; the design follows that.
 - After a VC is demoted for a warning, does their warning count reset? Design: no, it keeps counting toward suspension.
-- "Browse by time": newest first, or filter by a date range? Design: filter `since` a date, newest first.
+- "Browse by time": newest first, or filter by a date range? Design: filter `since` a date; "Newest first" is one of the sort options.
+
+## Book page "Back" button
+`App.open_book()` records where the book was opened from in `App.back` (Home, or Browse). `App.browse_state` holds the last Browse filters (keyword, category, author, date, sort) or the ids of the last image-search results, updated by `browse()`'s search and by `gui_search`. `App.go_back()` passes `browse_state` to Browse through `browse_start` and reopens it. A purchase, review or Ask-the-Book question redraws the page without calling `open_book()`, so the button keeps working. No scroll position is saved.

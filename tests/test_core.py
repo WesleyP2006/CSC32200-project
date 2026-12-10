@@ -94,6 +94,19 @@ def test_recommendations_follow_browsing():
     assert top(None)[0] == "b4"
 
 
+def test_recommendation_reasons_match_the_picks():
+    s, u = fresh()
+    s.books = [dict(s.books[0], book_id=f"b{i}", category=c, copies_sold=n)
+               for i, (c, n) in enumerate((("x", 9), ("x", 1), ("x", 7), ("sci", 0), ("sci", 0)))]
+    picks = catalog.recommend_with_reasons(s, None)
+    assert [b for b, _ in picks] == catalog.recommend(s, None) and len(picks) == 3
+    assert picks[0][1] == "Popular: 9 copies sold, 0 views"  # what the data says, no claim about views we lack
+    catalog.record_view(s, u, s.books[3])
+    reasons = dict((b["book_id"], why) for b, why in catalog.recommend_with_reasons(s, u))
+    assert reasons["b3"] == reasons["b4"] == "Because you buy and browse sci"
+    assert reasons["b0"].startswith("Popular")
+
+
 def test_weighted_avg_and_order_lists():
     s, u = fresh()
     accounts.deposit(s, u, 20)

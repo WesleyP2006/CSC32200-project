@@ -2,6 +2,7 @@
 
 gui.py calls image_search_bar(app, parent, results) and cover_picker(parent).
 """
+import os
 import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox
@@ -61,9 +62,18 @@ def image_search_bar(app, parent, results):
             if not hits:
                 ui.put(ui.text(results, "No book in the store has that cover. Try a clearer photo."))
                 return
-            app.book_grid(results, [bk for bk, _ in hits])
+            app.browse_state = dict(app.browse_state, image=[bk["book_id"] for bk, _ in hits], filtered=False)
+            show_image_hits(app, results, [bk for bk, _ in hits])
 
         poll()
+
+
+def show_image_hits(app, results, books):
+    """The books found by a cover photo (also used when Back returns to them)."""
+    for w in results.winfo_children():
+        w.destroy()
+    ui.put(ui.text(results, f'{len(books)} book{"" if len(books) == 1 else "s"} that look like your photo', 17, "Bold"))
+    app.book_grid(results, books)
 
 
 def cover_picker(parent):
@@ -97,8 +107,33 @@ def cover_picker(parent):
             filetypes=[("Images", "*.png *.jpg *.jpeg *.webp *.bmp"), ("All files", "*.*")])
         if path:
             var.set(path)
-            ui.put(clear)
+            clear.pack(fill="x", pady=(px(14), 0), after=choose)
 
-    ui.put(ui.Button(parent, "Choose image", browse, "line"))
+    choose = ui.put(ui.Button(parent, "Choose image", browse, "line"))
     clear = ui.Button(parent, "Remove image", lambda: (var.set(""), clear.pack_forget()), "line")
+    return var
+
+
+def text_picker(parent):
+    """The (optional) plain-text file of a new book, which Ask-the-Book answers from. Returns a StringVar
+    holding the chosen file path."""
+    var = tk.StringVar()
+    ui.put(ui.h2(parent, "Book text"))
+    ui.put(ui.text(parent, "Optional. A plain .txt file, so readers can ask questions about this book.", color=ui.SOFT))
+    chosen = ui.text(parent, "No file chosen", color=ui.INK)
+    ui.put(chosen)
+
+    def show(*_):
+        chosen.configure(text=os.path.basename(var.get()) if var.get() else "No file chosen")
+
+    var.trace_add("write", show)
+
+    def browse():
+        path = filedialog.askopenfilename(title="Choose the book's text", filetypes=[("Text files", "*.txt")])
+        if path:
+            var.set(path)
+            clear.pack(fill="x", pady=(px(14), 0), after=choose)
+
+    choose = ui.put(ui.Button(parent, "Choose text file", browse, "line"))
+    clear = ui.Button(parent, "Remove text", lambda: (var.set(""), clear.pack_forget()), "line")
     return var

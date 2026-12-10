@@ -3,7 +3,7 @@
 AI enabled desktop bookstore for CSC 32200. Python 3.9+. Install what it needs first: `pip install -r requirements.txt`.
 
 - Run the app: `python3 -m novelty.gui`
-- Run the tests: `python3 tests/test_core.py`, `python3 tests/test_ai.py`, `python3 tests/test_chat_setup.py`, `python3 tests/test_auth.py` and `python3 tests/test_search.py`
+- Run the tests (each file on its own, from the repo root): `python3 tests/test_core.py`, `python3 tests/test_ai.py`, `python3 tests/test_chat_setup.py`, `python3 tests/test_auth.py` and `python3 tests/test_search.py`
 - Reset the demo data: `git checkout -- data`
 - Design: [docs/DESIGN.md](docs/DESIGN.md)
 
@@ -23,10 +23,13 @@ ollama pull nomic-embed-text   # finds the matching store text (300 MB)
 
 - Ask-the-Book (our creative feature) reads `data/texts/` (the 8 demo books from Project Gutenberg are included). For a book the SU adds: `python3 scripts/fetch_gutenberg.py b0009=<Gutenberg ebook number>`
   - **Spoiler guard:** pick the last chapter you have read on the book page, and answers only use the book up to there.
-  - **Source:** each answer shows the closest passage in the book, with its chapter.
+  - The book page shows the chosen chapter and whether spoiler protection is on. It is a best effort, not a guarantee: the AI may still know the story from its own training.
+  - **Source:** each answer is followed by a separate card with the **closest supporting passage** the search retrieved (with its chapter). It supports the answer but may not be the exact place the answer came from. A question that names a person or place the chosen chapters never mention (another book's character, a place in another country) gets "I can't find that in the book" without asking the AI; other questions go to the AI, which says so when the passages do not answer.
+  - **New books:** the administrator can attach a plain `.txt` file in the Add Book form (or use `fetch_gutenberg.py` below).
   - **Before a demo:** `python3 scripts/prepare_books.py` (Ollama running) reads every book once, so no question waits 1-3 minutes. Run it on the demo computer; add `--installed` for the installed app.
 
 - Try the chatbot without the GUI: `python3 scripts/chat_cli.py --as Admin --debug`
+- Questions about a book's **stock or price** are answered straight from the catalog (`via catalog`): a book we have, a book that is out of stock, a title we don't carry, or "What is low on stock?" (2 copies or fewer). Everything else still uses the RAG + LLM path. Sales and money questions stay administrator only.
 - What the chatbot knows: `data/store_info/*.txt` (edit them; files starting with `finance` are SU only), plus the live catalog, an SU-only finance report and the logged-in customer's own account.
 - Without Ollama the rest of the app works as before; the chat shows what to start or install.
 - Other models: `NOVELTY_CHAT_MODEL=mistral python3 -m novelty.gui`
