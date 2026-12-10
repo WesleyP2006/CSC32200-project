@@ -3,15 +3,13 @@
 Run from the repo root:  python3 -m novelty.enroll_cli "Admin"
 Look at the camera; it takes 5 photos over about 2 seconds.
 """
-import os
 import sys
 import time
 
 from .core import auth
 from .errors import NoveltyError
+from .paths import DATA_DIR
 from .store import Store
-
-DATA_DIR = os.path.join(os.path.dirname(__file__), "..", "data")
 
 
 def main(name):

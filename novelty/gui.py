@@ -13,9 +13,9 @@ from tkinter import messagebox, ttk  # noqa: E402
 from . import gui_biometric, gui_chat, gui_search  # noqa: E402
 from .core import accounts, catalog, reviews, search  # noqa: E402
 from .errors import NoveltyError  # noqa: E402
+from .paths import DATA_DIR  # noqa: E402
 from .store import Store  # noqa: E402
 
-DATA_DIR = os.path.join(os.path.dirname(__file__), "..", "data")
 NUMERIC = {"Price", "Amount", "Stock", "Rating", "Balance", "Warnings"}
 
 

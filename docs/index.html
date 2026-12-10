@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Download Novelty</title>
+<meta name="description" content="Novelty is a desktop bookstore you can talk to. Download it for Mac or Windows.">
+<style>
+  :root { color-scheme: light dark; --bg: #f3f6f4; --ink: #17231d; --soft: #4d5f55; --line: #c9d4cd; --go: #17603f; --go-ink: #fff; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #111a15; --ink: #e8f0eb; --soft: #a3b5aa; --line: #2e3d34; --go: #7fd1a5; --go-ink: #0c1a12; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.55 system-ui, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: clamp(40px, 9vw, 96px) 24px 64px; }
+  h1 { font: 600 clamp(52px, 12vw, 92px)/1 Georgia, serif; letter-spacing: -.03em; margin: 0 0 16px; }
+  .lead { font-size: 21px; max-width: 34em; margin: 0 0 36px; color: var(--soft); text-wrap: balance; }
+  .get, .how { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); }
+  .get a { display: block; padding: 18px 22px; border-radius: 10px; background: var(--go); color: var(--go-ink); text-decoration: none; font-size: 19px; font-weight: 600; }
+  .get a:hover { filter: brightness(1.1); }
+  a:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+  .get small { display: block; font-size: 14px; font-weight: 400; }
+  .how { margin-top: 52px; gap: 36px; }
+  h2 { font: 600 24px/1.2 Georgia, serif; margin: 0 0 10px; }
+  ol { padding-left: 1.2em; margin: 0; }
+  li { margin-bottom: 8px; }
+  .note { margin-top: 44px; padding-top: 24px; border-top: 1px solid var(--line); color: var(--soft); font-size: 15px; }
+  .note a { color: var(--ink); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Novelty</h1>
+  <p class="lead">A desktop bookstore that knows your face and lets you ask its books questions.</p>
+
+  <div class="get">
+    <a href="https://github.com/WesleyP2006/CSC32200-project/releases/latest/download/Novelty.dmg">Download for Mac
+      <small>Apple Silicon, macOS 15 or newer</small></a>
+    <a href="https://github.com/WesleyP2006/CSC32200-project/releases/latest/download/NoveltySetup.exe">Download for Windows
+      <small>64-bit Intel or AMD</small></a>
+  </div>
+
+  <div class="how">
+    <section>
+      <h2>Install on Mac</h2>
+      <ol>
+        <li>Open <b>Novelty.dmg</b> and drag Novelty onto Applications.</li>
+        <li>Open Novelty. If macOS blocks it, go to <b>System Settings → Privacy &amp; Security</b> and choose <b>Open Anyway</b>.</li>
+        <li>Allow the camera so you can log in with your face.</li>
+      </ol>
+    </section>
+    <section>
+      <h2>Install on Windows</h2>
+      <ol>
+        <li>Open <b>NoveltySetup.exe</b>. If Windows warns you, choose <b>More info → Run anyway</b>.</li>
+        <li>Follow the steps, then open Novelty from the Start menu.</li>
+        <li>Allow the camera so you can log in with your face.</li>
+      </ol>
+    </section>
+  </div>
+
+  <p class="note">The warnings appear because this is a student project without a paid developer certificate. Your account and face data stay on your computer.
+    To use the chatbot, also install <a href="https://ollama.com/download">Ollama</a> and run <code>ollama pull llama3.2</code> and <code>ollama pull nomic-embed-text</code>.</p>
+</main>
+</body>
+</html>
