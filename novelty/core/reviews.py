@@ -30,7 +30,7 @@ def rate(store, book, user, stars, comment):
             if user["role"] == "VC":
                 user["role"] = "RC"
                 user["vip_from"] = len(purchases(store, user))  # VIP has to be earned again from here
-            elif user["role"] == "RC" and user["warnings"] > 2:
+            if user["role"] == "RC" and user["warnings"] > 2:
                 user["status"] = "suspended"
             store.save("users")
         raise NoveltyError(f"Comment blocked: {n} taboo words. A warning was issued.")

@@ -162,7 +162,6 @@ def chat_screen(app):
                     }.get(role, ("What is my balance?", "Who wrote Dracula?", "How do I become a VIP?")):
         ui.put(ui.Button(box, example, lambda q=example: ask(q), "line"))
     ui.put(ui.rich(box, ("via RAG", " means the answer came from the store's information. ",
-                         "via catalog", " means it came from the book records (stock and prices). ",
                          "via LLM", " means the AI answered on its own. ",
                          "restricted", " means only the administrator can see it.")))
     ui.put(ui.Button(box, "Clear chat", lambda: clear(), "line"))

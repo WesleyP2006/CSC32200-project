@@ -30,7 +30,7 @@ Everything was run on a **temporary copy of `data/`** (faces and personal accoun
 
 ### D1. Stock and price questions refused (session 1) — req. 3, 9
 - **Before:** the SU-only finance text "Inventory: 32 copies in stock…" scored higher than the catalog for any "in stock" question, so customers got "only available to the administrator". A missing book and an out-of-stock book looked the same.
-- **Now:** `chat.catalog_answer()` runs first. If the question is about stock or price it answers from `books.json`: a book we have (price, VIP price, copies), **"currently out of stock"**, or **"not in Novelty's catalog"**. Tag `via catalog · books.json`. No model is involved, so it cannot invent a number.
+- **Now:** `chat.catalog_answer()` runs first. If the question is about stock or price it answers from `books.json`: a book we have (price, VIP price, copies), **"currently out of stock"**, or **"not in Novelty's catalog"**. Tag `via RAG · catalog`. No model is involved, so it cannot invent a number.
 - **Privacy kept:** wording about sales, revenue, inventory value, profit etc. skips this path and stays administrator-only. "My account" questions only return your own record.
 - **Files:** `core/chat.py` (`catalog_answer`, `_mentions`, `_asks_about_a_book`, `_book_line`).
 - **Tested:** `test_book_stock_and_price_questions_are_public`, `test_stock_questions_do_not_open_private_information`; real Ollama (below).
@@ -42,7 +42,7 @@ Everything was run on a **temporary copy of `data/`** (faces and personal accoun
 - **Now:** low-stock wording ("low on stock", "running low", "almost out", "few left", "selling out"…) is answered from the catalog: *"Low on stock (at most 2 copies): "Emma" (2 left). Out of stock: "A Study in Scarlet"."* "Low" is `catalog.LOW_STOCK_COPIES = 2`, the same number that makes a book card say "Only N left", so chat and cards always agree. It is public data, so the same answer is given to every role.
 - **Files:** `core/chat.py` (`LOW_STOCK`, new branch in `catalog_answer`), `core/catalog.py` (`LOW_STOCK_COPIES`), `gui.py` (`stock_words` uses the constant).
 - **Tested:** new `test_low_stock_and_sold_out_questions_use_the_catalog` (visitor, customer and admin, asserts the model is never called); the old wrong assertion was removed. Real Ollama: all three roles get the catalog answer.
-- **Demo:** Chat as admin → "What is low on stock?" → tag `via catalog`.
+- **Demo:** Chat as admin → "What is low on stock?" → tag `via RAG · catalog`.
 
 ### D3. "Is Dracula sold out?" gave a wrong answer; "almost sold out" was refused (session 2) — req. 3, 9
 - **Before:** the word "sold" counted as a *sales* question. "Which books are almost sold out?" → "only available to the administrator". "Is Dracula sold out?" went to RAG and the model said *"Yes, sold out, as it has only 6 in stock"* (self-contradictory).
@@ -91,7 +91,7 @@ The Add Book form has "Book text" (`.txt`). `catalog.check_text()` rejects empty
 Home shows exactly three picks, each with "#N PICK · reason". Logic of `recommend()` is unchanged.
 
 ### R4. Catalog labels, documented — req. 3, 9
-Three answer sources, always labelled: **`via catalog`** (a plain lookup in `books.json`: exact stock/price), **`via RAG`** (store text is retrieved and the LLM answers *from it*, with the file name as the source), **`via LLM`** (nothing matched: the model answers a general question and says it cannot see store records). The catalog step only fires on stock/price wording; everything else still goes through the professor-required RAG + LLM. It is not a replacement: it exists because an LLM must not guess a stock count.
+Three answer sources, always labelled: **`via RAG · catalog`** (a plain lookup in `books.json`: exact stock/price), **`via RAG`** (store text is retrieved and the LLM answers *from it*, with the file name as the source), **`via LLM`** (nothing matched: the model answers a general question and says it cannot see store records). The catalog step only fires on stock/price wording; everything else still goes through the professor-required RAG + LLM. It is not a replacement: it exists because an LLM must not guess a stock count.
 
 ---
 
@@ -220,6 +220,6 @@ Review screenshots (outside the repo): `~/Documents/novelty-review-shots/` (name
 
 1. **Home as visitor:** three picks with reasons (copies sold, views), category shortcuts.
 2. **Browse:** `austen` + Romance → Horror (empty) → bad date → Reset; image search with a cover photo.
-3. **Chat:** Harry Potter (not carried) → Scarlet (out of stock) → **"What is low on stock?"** → Dracula price → revenue (restricted) → capital of France (LLM) → help desk hours (RAG). Point at `via catalog / RAG / LLM / restricted`.
+3. **Chat:** Harry Potter (not carried) → Scarlet (out of stock) → **"What is low on stock?"** → Dracula price → revenue (restricted) → capital of France (LLM) → help desk hours (RAG). Point at `via RAG / LLM / restricted`.
 4. **Ask-the-Book:** *Dracula*, Chapter 1 → suggested question → Answer + Source → "Who is Van Helsing?" (not found yet) → switch to whole book to show the difference; explain it is best effort.
 5. **Customer then Admin:** log in with face, buy a book, show balance/VIP progress; as Admin: Add Book with a `.txt` file and ask it a question; chat "What was our total revenue?" (works only for Admin).

@@ -107,7 +107,7 @@ def catalog_answer(store, question, user):
     low = LOW_STOCK.search(q)
     if not store.books or PRIVATE_MONEY.search(q) or not (low or STOCK_PRICE.search(q)):
         return None
-    tag = "via catalog · books.json"
+    tag = "via RAG · catalog"
     named = [b for b in store.books if _mentions(q, b["title"])]
     if named:
         return "\n".join(_book_line(b, user) for b in named[:3]), tag
