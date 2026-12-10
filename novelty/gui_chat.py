@@ -145,7 +145,7 @@ def chat_screen(app):
     send = ttk.Button(row, text="Send", command=lambda: ask())
     send.pack(side="left")
     ttk.Label(app.body, text='"via RAG" = answered from the store\'s own files and records.   '
-                             '"LLM" = answered by the AI model on its own.', style="Sub.TLabel").pack(anchor="w")
+                             '"via LLM" = answered by the AI model on its own.', style="Sub.TLabel").pack(anchor="w")
 
     examples = {"VS": "“When is the help desk open?”  “Who wrote Dracula?”  “How do I become a VIP?”",
                 "SU": "“How much revenue have we made?”  “Which books are low on stock?”  "

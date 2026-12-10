@@ -83,18 +83,20 @@ def test_store_question_via_rag():
 def test_general_question_goes_to_llm():
     s, *_ = fresh()
     fake = FakeOllama()
-    assert chat.answer(s, "Who wrote Hamlet?", None) == ("fake answer", "LLM · fake-chat")
-    assert "Store information" not in fake.prompts[0] and "Who wrote Hamlet" in fake.prompts[0]
-    assert "only help with books" in fake.prompts[0]  # the model is told to stay on topic
+    assert chat.answer(s, "What is the capital of France?", None) == ("fake answer", "via LLM · fake-chat")
+    assert "Store information" not in fake.prompts[0] and "capital of France" in fake.prompts[0]
     assert raises(chat.answer, s, "   ", None) == "Type a question first"
 
 
-def test_off_topic_questions_are_refused():
-    s, *_ = fresh()
+def test_me_and_my_do_not_block_the_llm():
+    s, ana, ben, admin = fresh()
     FakeOllama()
-    for reply in ("OFF TOPIC", "OFF TOPIC.", "off topic"):  # small models don't always copy it exactly
-        llm.chat = lambda system, prompt, model=None, reply=reply: reply
-        assert chat.answer(s, "What is 45 times 12?", None) == (chat.OFF_TOPIC_REPLY, "off topic")
+    for user in (None, ana, ben, admin):
+        for q in ("Tell me the capital of France", "Help me with my math homework", "Can I ask what a sonnet is?"):
+            assert chat.answer(s, q, user) == ("fake answer", "via LLM · fake-chat"), (user, q)
+    for q in ("What is my balance?", "How much money do I have?", "Am I a VIP?", "What have I bought?"):
+        assert chat.answer(s, q, ana)[1].startswith("via RAG · your account"), q
+    assert chat.answer(s, "Tell me the total revenue", ana) == (chat.RESTRICTED, "restricted")
 
 
 def test_finance_only_for_su():
@@ -125,7 +127,7 @@ def test_customer_sees_only_own_account():
     text, tag = chat.answer(s, "What is the revenue on my account?", ana)
     assert tag.startswith("via RAG · your account") and "revenue from" not in fake.prompts[-1], tag
     # a visitor asking about "my" account has none: plain LLM, which has no store records
-    assert chat.answer(s, "Is my account in good standing?", None)[1] == "LLM · fake-chat"
+    assert chat.answer(s, "Is my account in good standing?", None)[1] == "via LLM · fake-chat"
 
 
 def test_catalog_question():
