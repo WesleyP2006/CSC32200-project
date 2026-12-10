@@ -10,6 +10,8 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\dist
 OutputBaseFilename=NoveltySetup
+SetupIconFile=icon.ico
+WizardSmallImageFile=wizard.bmp
 UninstallDisplayIcon={app}\Novelty.exe
 
 [Files]
