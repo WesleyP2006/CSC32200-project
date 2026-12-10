@@ -426,6 +426,7 @@ def bubble(parent, words, mine=False, note="", error=False):
 
     def fit(event):
         for label in labels:
-            label.configure(wraplength=max(round(event.width * (0.82 if mine else 0.92)) - px(36) - px(0 if mine else 46), 80))
+            room = round(event.width * (0.82 if mine else 0.92)) - px(36) - px(0 if mine else 46)
+            label.configure(wraplength=max(min(room, px(620)), 80))  # long lines are hard to read
     row.bind("<Configure>", fit)
     return row

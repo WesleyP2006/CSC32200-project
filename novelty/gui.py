@@ -22,6 +22,12 @@ from .ui import px  # noqa: E402
 ROLE_NAMES = {"RC": "Customer", "VC": "VIP", "SU": "Admin"}
 
 
+def stock_words(book):
+    if not book["stock"]:
+        return "Out of stock"
+    return "In stock" if book["stock"] > catalog.LOW_STOCK_COPIES else f'Only {book["stock"]} left'
+
+
 def _num(text, cast):
     try:
         v = cast(text)
@@ -47,6 +53,8 @@ class App(tk.Tk):
         self.user = None  # None = visitor
         self.current = None
         self.admin_tab = 0
+        self.browse_state = {}  # the last Browse filters and image-search results, so Back can restore them
+        self.back = (None, "")  # (screen the open book came from, label of the Back button)
         self.ai_session = None  # chat history and Ask-the-Book count, see gui_chat.session
         self.nav = tk.Frame(self, bg=ui.WHITE, width=px(223))
         self.nav.pack(side="left", fill="y")
@@ -134,7 +142,7 @@ class App(tk.Tk):
             items.append(("Administration", self.admin))
         if self.user:
             items.append(("Log out", self.logout))
-        inside = {self.book: self.browse, self.login_list: self.login, self.admin_setup: self.login}.get(screen, screen)
+        inside = {self.book: self.back[0] or self.browse, self.login_list: self.login, self.admin_setup: self.login}.get(screen, screen)
         for label, fn in items:
             ui.Button(self.nav, label, lambda f=fn: self.show(f), "nav", fn == inside).pack(fill="x", padx=px(18), pady=px((0, 4)))
         who = "Visitor"
@@ -170,20 +178,28 @@ class App(tk.Tk):
             ui.text(self.body, sub, 18, color=ui.SOFT).pack(fill="x", pady=px((4, 0)))
         ui.frame(self.body, height=26 if sub else 24).pack()
 
-    def book_grid(self, parent, books):
+    def book_grid(self, parent, books, ask=False, empty="No books found."):
         if not books:
-            ui.put(ui.text(parent, "No books found.", color=ui.SOFT))
-        ui.put(ui.spread(parent, [lambda p, b=b: self.book_card(p, b) for b in books] + [self.ask_card]))
+            ui.put(ui.text(parent, empty, color=ui.SOFT))
+        ui.put(ui.spread(parent, [lambda p, b=b: self.book_card(p, b) for b in books] + ([self.ask_card] if ask else [])))
 
-    def book_card(self, parent, b):
+    def book_card(self, parent, b, note=""):
+        """One book: cover, title, author, category and rating, price and whether it can be bought."""
         box = ui.Box(parent, radius=16, padx=17, pady=17)
-        self.cover(box.inside, b, 78, 114).pack(side="left", padx=px((0, 18)))
+        self.cover(box.inside, b, 78, 114).pack(side="left", anchor="n", padx=px((0, 18)))
         words = ui.frame(box.inside)
         words.pack(side="left", fill="x", expand=True)
+        if note:
+            ui.text(words, note, 14, "Bold", ui.BLUE).pack(fill="x", pady=px((0, 3)))
         ui.text(words, b["title"], weight="Bold").pack(fill="x")
         ui.text(words, b["author"], 15, color=ui.SOFT).pack(fill="x")
-        price = f'${b["price"]:.2f}' + ("" if b["stock"] else " · Out of stock")
-        ui.text(words, price, weight="Semi").pack(fill="x")
+        avg, n = reviews.weighted_avg(self.store, b["book_id"])
+        rated = f"★ {avg} ({n})" if n else "No ratings yet"
+        ui.text(words, f'{b["category"]} · {rated}', 15, color=ui.SOFT).pack(fill="x")
+        price = ui.frame(words)
+        price.pack(fill="x", pady=px((4, 0)))
+        ui.text(price, f'${b["price"]:.2f}', weight="Semi", wrap=False).pack(side="left")
+        ui.text(price, stock_words(b), 15, "Semi", ui.RED if not b["stock"] else ui.SOFT, wrap=False).pack(side="left", padx=px((10, 0)))
         ui.clickable(box, lambda: self.open_book(b))
         return box
 
@@ -205,63 +221,136 @@ class App(tk.Tk):
     def home(self):
         customer = self.role() in ("RC", "VC")
         if customer:
-            self.heading(f'Welcome back, {self.user["name"]}', "Picked for you, based on what you buy and browse")
+            self.heading(f'Welcome back, {self.user["name"]}', "Your top three picks, based on what you buy and browse")
         else:
-            self.heading("Welcome to Novelty", "Popular right now")
+            self.heading("Welcome to Novelty", "Our top three right now, by copies sold and views")
         main, side = ui.columns(self.body)
-        self.book_grid(main, catalog.recommend(self.store, self.user))
+        for rank, (book, reason) in enumerate(catalog.recommend_with_reasons(self.store, self.user), 1):
+            ui.put(self.book_card(main, book, f"#{rank} PICK · {reason}"), 16)
+        ui.put(self.ask_card(main), 16)
+
         box = ui.panel(side)
         if self.user is None:
             ui.put(ui.h2(box, "New here?"))
-            ui.put(ui.text(box, "Register to buy books and get picks based on what you read.", color=ui.SOFT))
+            ui.put(ui.text(box, "Visitors can browse, search, chat, rate books and ask 3 questions about a book. "
+                                "Register to buy books and get picks based on what you read.", color=ui.SOFT))
             ui.put(ui.Button(box, "Register", lambda: self.show(self.register)))
             ui.put(ui.Button(box, "Log in", lambda: self.show(self.login), "line"))
         elif customer:
             ui.put(ui.text(box, "Balance"))
             ui.put(ui.text(box, f'${self.user["balance"]:.2f}', 46, "Big"), 8)
+            if self.role() == "VC":
+                ui.put(ui.text(box, "VIP customer: 10% off every book.", color=ui.SOFT))
+            else:
+                count, spent = accounts.vip_progress(self.store, self.user)
+                need = accounts.VIP_MIN_PURCHASES + 1
+                ui.put(ui.text(box, f"{min(count, need)} of {need} books to VIP (10% off)", color=ui.SOFT))
+                meter(box, max(count / need, spent / accounts.VIP_MIN_SPENT))
             ui.put(ui.Button(box, "My account", lambda: self.show(self.account)))
         else:
             ui.put(ui.h2(box, "Run the store"))
+            ui.put(ui.text(box, "Add books, manage accounts and taboo words, and see the order lists.", color=ui.SOFT))
             ui.put(ui.Button(box, "Administration", lambda: self.show(self.admin)))
 
+        shortcuts = ui.Box(side)
+        ui.put(shortcuts, 18)
+        ui.put(ui.h2(shortcuts.inside, "Browse by category"))
+        cats = sorted({b["category"] for b in self.store.books})
+        ui.put(ui.spread(shortcuts.inside, [lambda p, c=c: ui.Button(p, c, lambda: self.browse_category(c), "line")
+                                            for c in cats], n=1, gap=10))
+
+    def browse_category(self, category):
+        self.browse_start = {"category": category}
+        self.show(self.browse)
+
     def browse(self):
-        self.heading("Browse and search", "Find a book by its title, author or cover")
+        start, self.browse_start = getattr(self, "browse_start", {}), {}  # a shortcut from the home page
+        self.heading("Browse and search", "Find a book by its title, author, category or cover")
         results, side = ui.columns(self.body)
         box = ui.panel(side)
         cats = ["Any"] + sorted({b["category"] for b in self.store.books})
-        keyword, category, author, since = [ui.put(f) for f in (
+        keyword, category, author, since, sort = [ui.put(f) for f in (
             ui.Field(box, "Keyword", "Try Dracula"), ui.Field(box, "Category", choices=cats),
-            ui.Field(box, "Author"), ui.Field(box, "Added since", "YYYY-MM-DD"))]
+            ui.Field(box, "Author"), ui.Field(box, "Added since", "YYYY-MM-DD"),
+            ui.Field(box, "Sort by", choices=list(catalog.SORTS)))]
+        for field, name, default in ((keyword, "keyword", ""), (category, "category", "Any"), (author, "author", ""),
+                                     (since, "since", ""), (sort, "sort", catalog.SORTS[0])):
+            field.var.set(start.get(name, default))
+        shown = ui.put(ui.frame(results), 0)
 
         def go(*_):
-            for w in results.winfo_children():
+            for w in shown.winfo_children():
                 w.destroy()
-            q = keyword.get().strip()
             cat = "" if category.get() == "Any" else category.get()
-            books = (search.keyword_search(self.store, q) if q
-                     else catalog.browse(self.store, cat, author.get(), since.get()))
-            self.book_grid(results, books)
+            q = keyword.get().strip()
+            try:
+                books = catalog.browse(self.store, cat, author.get(), since.get(), q, sort.get())
+            except NoveltyError as e:  # a date that is not a date
+                ui.put(ui.text(shown, str(e), color=ui.RED))
+                return
+            total = len(self.store.books)
+            filtered = bool(q or cat or author.get().strip() or since.get().strip())
+            self.browse_state = {"keyword": q, "category": category.get(), "author": author.get(), "since": since.get(),
+                                 "sort": sort.get(), "filtered": filtered}
+            ui.put(ui.text(shown, f'{len(books)} of {total} book{"" if total == 1 else "s"}' if filtered
+                           else f'All {total} book{"" if total == 1 else "s"}', 17, "Bold"))
+            self.book_grid(shown, books, empty="No books match. Try fewer filters, a different spelling, "
+                                              "or press Reset filters.")
+
+        def reset():
+            for field, value in ((keyword, ""), (category, "Any"), (author, ""), (since, ""), (sort, catalog.SORTS[0])):
+                field.var.set(value)
+            go()
 
         ui.put(ui.Button(box, "Search", go))
-        gui_search.image_search_bar(self, box, results)
+        ui.put(ui.Button(box, "Reset filters", reset, "line"))
+        gui_search.image_search_bar(self, box, shown)
         self.bind("<Return>", go)
-        go()
+        if start.get("image"):  # coming back to the results of a search by cover image
+            by_id = {b["book_id"]: b for b in self.store.books}
+            self.browse_state = dict(start)
+            gui_search.show_image_hits(self, shown, [by_id[i] for i in start["image"] if i in by_id])
+        else:
+            go()
 
     def open_book(self, b):
+        """Open a book page, remembering which page it was opened from (Home, or Browse with its filters)."""
         catalog.record_view(self.store, self.user, b)
+        if self.current and self.current[0] == self.home:
+            self.back = (self.home, "Back to Home")
+        else:
+            state = self.browse_state
+            searched = state.get("filtered") or state.get("image")
+            self.back = (self.browse, "Back to search results" if searched else "Back to Browse")
         self.show(self.book, b)
 
+    def go_back(self):
+        screen = self.back[0] or self.browse
+        # Browse reads browse_start when it opens: hand it the filters (and image results) it had before
+        self.browse_start = dict(self.browse_state) if screen == self.browse else {}
+        self.show(screen)
+
     def book(self, b):
+        ui.put(ui.Button(self.body, "←  " + (self.back[1] or "Back to Browse"), self.go_back, "line"),
+               fill="none", anchor="w")  # self.back stays the same when a purchase or review redraws this page
+        ui.frame(self.body, height=18).pack()
         avg, n = reviews.weighted_avg(self.store, b["book_id"])
         self.heading(b["title"], f'{b["author"]} · {b["category"]}' + (f" · Rated {avg} out of 5" if n else ""))
-        main, side = ui.columns(self.body)
+        main = self.body
         top = ui.put(ui.frame(main))
         self.cover(top, b, 170).pack(side="left", anchor="n", padx=px((0, 26)))
         info = ui.frame(top)
         info.pack(side="left", anchor="n")
         ui.text(info, f'${b["price"]:.2f}', 32, "Bold", wrap=False).pack(anchor="w")
-        ui.text(info, f'{b["stock"]} in stock' if b["stock"] else "Out of stock", wrap=False).pack(anchor="w", pady=px(12))
-        if self.role() in ("RC", "VC"):
+        if self.role() == "VC":
+            ui.text(info, f"${accounts.checkout_price(self.user, b):.2f} for you as a VIP", 17, "Semi", ui.BLUE, wrap=False).pack(anchor="w")
+        ui.text(info, f'{b["stock"]} in stock' if b["stock"] else "Out of stock", wrap=False,
+                color=ui.INK if b["stock"] else ui.RED).pack(anchor="w", pady=px(12))
+        if self.role() in ("RC", "VC", "VS") and not b["stock"]:  # decided each time the page is drawn, so buying the last copy updates it
+            sold_out = ui.Button(info, "Unavailable", lambda: None)  # accounts.purchase still refuses it too
+            sold_out.pack(anchor="w")
+            sold_out.enable(False)
+        elif self.role() in ("RC", "VC"):
             price = accounts.checkout_price(self.user, b)
             words = f"Buy for ${price:.2f}" + (" (VIP 10% off)" if self.role() == "VC" else "")
             ui.Button(info, words, lambda: self.run(
@@ -270,7 +359,9 @@ class App(tk.Tk):
         elif self.user is None:
             ui.Button(info, "Log in to buy", lambda: self.show(self.login)).pack(anchor="w")
 
-        gui_chat.ask_book_box(self, ui.panel(side), b)
+        ask = ui.Box(main)
+        ui.put(ask, 26)
+        gui_chat.ask_book_box(self, ask.inside, b)
 
         ui.put(ui.h2(main, "Reviews"), 20)
         rs = [r for r in self.store.ratings if r["book_id"] == b["book_id"]]
@@ -337,19 +428,21 @@ class App(tk.Tk):
     def account(self):
         u = self.user
         kind = "VIP customer" if u["role"] == "VC" else "Registered customer"
-        self.heading("My account", f'{u["name"]} · {kind} · {u["warnings"]} warning{"" if u["warnings"] == 1 else "s"}')
+        self.heading("My account", f'{u["name"]} · {kind}')
         main, side = ui.columns(self.body)
         ui.put(ui.h2(main, "History"))
         titles = {b["book_id"]: b["title"] for b in self.store.books}
         rows = []
         for t in reversed(self.store.transactions(u["user_id"])):
             when = datetime.fromisoformat(t["timestamp"])
-            rows.append([f"{when:%b} {when.day}", t["type"].capitalize(), titles.get(t["book_id"], ""),
-                         f'${float(t["amount"]):.2f}'])
+            sign = "+" if t["type"] == "deposit" else "-"  # money in, or out of the balance
+            what = {"fine": "Overdraft fine"}.get(t["type"], t["type"].capitalize())
+            rows.append([f"{when:%b} {when.day}, {when.year}", what, titles.get(t["book_id"], "") or "–",
+                         f'{sign}${float(t["amount"]):.2f}'])
         if rows:
             ui.put(ui.table(main, ["When", "Type", "Book", "Amount"], rows), 20)
         else:
-            ui.put(ui.text(main, "No transactions yet.", color=ui.SOFT))
+            ui.put(ui.text(main, "No transactions yet. Deposit money, then buy a book.", color=ui.SOFT))
 
         box = ui.panel(side)
         ui.put(ui.text(box, "Balance"))
@@ -358,6 +451,12 @@ class App(tk.Tk):
         ui.put(ui.Button(box, "Deposit", lambda: self.run(
             accounts.deposit, self.store, u, _num(amount.get().strip().lstrip("$"), float), then=(self.account,),
             ok="Deposit saved.")))
+        warnings = u["warnings"]
+        ui.put(ui.text(box, f'Status: {u["status"].capitalize()} · {warnings} warning{"" if warnings == 1 else "s"}',
+                       weight="Semi", color=ui.RED if warnings else ui.INK), 18)
+        ui.put(ui.text(box, "A purchase you cannot afford costs a $1 fine. Going below $0 suspends the account. "
+                            "Blocked reviews give warnings: more than 2 suspends a customer, and a VIP who gets "
+                            "one goes back to customer.", 15, color=ui.SOFT), 6)
         count, spent = accounts.vip_progress(self.store, u)
         need = accounts.VIP_MIN_PURCHASES + 1
         if u["role"] == "RC":
@@ -398,15 +497,21 @@ class App(tk.Tk):
 
         ui.put(ui.spread(main, [field("Title"), field("Author"), field("Category"), field("Price", "$"), field("Stock")]), 18)
         cover = gui_search.cover_picker(side)
+        ui.put(ui.frame(side, height=10), 0)
+        text = gui_search.text_picker(side)
 
         def add():
-            path = cover.get()
+            path, text_path = cover.get(), text.get()
             if path:
                 search.check_cover(path)  # reject a bad image before the book is created
+            if text_path:
+                catalog.check_text(text_path)  # ...and a bad text file
             book = catalog.add_book(self.store, f["Title"].get(), f["Author"].get(), f["Category"].get(),
                                     _num(f["Price"].get().strip().lstrip("$"), float), _num(f["Stock"].get(), int))
             if path:
                 search.attach_cover(self.store, DATA_DIR, book, path)
+            if text_path:
+                catalog.attach_text(self.store, book, text_path)
 
         ui.put(ui.Button(main, "Add book", lambda: self.run(
             add, then=(self.admin,), ok="Book added to the catalog.")), 20, fill="none", anchor="w")

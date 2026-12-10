@@ -69,6 +69,72 @@ def test_keyword_search():
     assert titles("dracula austen") == titles("  ") == []
 
 
+def test_browse_filters_work_together():
+    s = Store(DATA)
+    titles = lambda **f: [b["title"] for b in catalog.browse(s, **f)]  # noqa: E731
+    assert titles(keyword="austen", category="Romance") == ["Emma", "Pride and Prejudice"]
+    assert titles(keyword="austen", category="Horror") == []           # keyword no longer skips the category
+    assert titles(keyword="shelley", author="austen") == []            # ...or the author
+    assert titles(keyword="austen", since="2026-10-10") == ["Emma"]    # ...or the date
+    assert titles(category="Horror", author="stoker", since="2026-10-05") == ["Dracula"]
+    assert titles(category="horror") == ["Frankenstein", "Dracula"]    # category ignores case; store order
+    assert titles() == [b["title"] for b in s.books]
+    assert titles(since="2027-01-01") == [] and titles(keyword="zzzz") == []
+
+
+def test_browse_dates_and_sorting():
+    s = Store(DATA)
+    assert catalog.parse_date(" 2026-1-5 ") == "2026-01-05" and catalog.parse_date("") == ""
+    for bad in ("tomorrow", "2026-13-01", "2026-02-30", "10/05/2026", "2026"):
+        try:
+            catalog.parse_date(bad)
+            raise AssertionError(f"expected NoveltyError for {bad!r}")
+        except NoveltyError as e:
+            assert "YYYY-MM-DD" in str(e)
+    try:
+        catalog.browse(s, since="soon")
+        raise AssertionError("expected NoveltyError")
+    except NoveltyError:
+        pass
+    titles = lambda sort: [b["title"] for b in catalog.browse(s, sort=sort)]  # noqa: E731
+    assert titles("Title A-Z")[:2] == ["A Study in Scarlet", "Dracula"]
+    assert titles("Newest first")[0] == "A Study in Scarlet" and titles("Newest first")[-1] == "Pride and Prejudice"
+    prices = [b["price"] for b in catalog.browse(s, sort="Price: low to high")]
+    assert prices == sorted(prices) and [b["price"] for b in catalog.browse(s, sort="Price: high to low")] == prices[::-1]
+    assert sorted(titles("Highest rated")) == sorted(titles("Best match"))  # sorting never drops or adds books
+
+
+def test_book_text_attachment():
+    d = tempfile.mkdtemp()
+    s = Store(d)
+    book = catalog.add_book(s, "My Book", "Me", "Test", 5.0, 1)
+    assert book["text_path"] == ""
+    good = os.path.join(d, "my.txt")
+    with open(good, "w", encoding="utf-8") as f:
+        f.write("CHAPTER I\n\nOnce upon a time.")
+    catalog.check_text(good)
+    catalog.attach_text(s, book, good)
+    assert book["text_path"] == f'texts/{book["book_id"]}.txt'
+    assert Store(d).books[0]["text_path"] == book["text_path"]  # saved to books.json
+    with open(os.path.join(d, book["text_path"]), encoding="utf-8") as f:
+        assert "Once upon a time" in f.read()
+    for name, content, words in (("empty.txt", b"", "empty"), ("blank.txt", b"  \n ", "empty"),
+                                 ("binary.txt", b"\x00\x01\x02abc", "plain text"), ("book.pdf", b"text", ".txt")):
+        path = os.path.join(d, name)
+        with open(path, "wb") as f:
+            f.write(content)
+        try:
+            catalog.check_text(path)
+            raise AssertionError(f"expected NoveltyError for {name}")
+        except NoveltyError as e:
+            assert words in str(e), (name, str(e))
+    try:
+        catalog.check_text(os.path.join(d, "missing.txt"))
+        raise AssertionError("expected NoveltyError")
+    except NoveltyError:
+        pass
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
