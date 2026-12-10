@@ -4,6 +4,7 @@ answer() returns (text, tag). The tag says where the answer came from:
   "via RAG · hours.txt"   matching store information was retrieved and given to the model
   "LLM · llama3.2"        nothing in the store information matched; the model answered on its own
   "restricted"            the best match is information this user may not see (SR-01, SR-03)
+  "off topic"             not about books, reading or the store (math homework, code, ...): politely refused
 
 Questions about yourself ("my balance", "what have I bought") always get your own account record, even when
 it scores below the threshold, and are never refused: they are about your own data.
@@ -29,12 +30,15 @@ ABOUT_ME = {"i", "me", "my", "mine", "myself", "im", "ive"}
 RAG_SYSTEM = ("You are the assistant of Novelty, a small bookstore desktop app. Answer the question using only "
               "the store information below. Keep it short: one to four sentences. If the information does not "
               "answer the question, say that you don't have that information.")
-LLM_SYSTEM = ("You are the assistant of Novelty, a small bookstore desktop app. Answer the question directly and "
-              "briefly, in one to four sentences. General-knowledge questions are fine: just answer them, with no "
-              "disclaimer. You cannot see this store's own records, so ONLY when the question is about this "
-              "store's hours, books, prices, stock, sales, money or someone's account, say that you don't have "
-              "that information.")
+OFF_TOPIC = "OFF TOPIC"
+LLM_SYSTEM = ("You are the assistant of Novelty, a small bookstore desktop app. You only help with books, authors, "
+              "reading and literature, and with this store. Answer those questions directly and briefly, in one to "
+              "four sentences, with no disclaimer. You cannot see this store's own records, so ONLY when the "
+              "question is about this store's hours, books, prices, stock, sales, money or someone's account, say "
+              "that you don't have that information. If the question is about anything else, such as math, "
+              f"homework, coding or writing essays, reply with only these two words: {OFF_TOPIC}")
 RESTRICTED = "Sorry, that information is only available to the store administrator."
+OFF_TOPIC_REPLY = "Sorry, I can only help with books, reading and the Novelty store."
 
 
 def answer(store, question, user):
@@ -51,7 +55,10 @@ def answer(store, question, user):
         mine = [c for _, c in scored if c["owner"] is not None and can_see(user, c)]
         hits = mine + [c for c in hits if c not in mine]
     if not hits:
-        return llm.chat(LLM_SYSTEM, question), f"LLM · {llm.CHAT_MODEL}"
+        reply = llm.chat(LLM_SYSTEM, question)
+        if reply.strip(" .*\"'").upper().startswith(OFF_TOPIC):
+            return OFF_TOPIC_REPLY, "off topic"
+        return reply, f"LLM · {llm.CHAT_MODEL}"
 
     tag = "via RAG · " + ", ".join(dict.fromkeys(c["source"] for c in hits))
     if method == "keyword":

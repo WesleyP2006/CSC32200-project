@@ -83,9 +83,18 @@ def test_store_question_via_rag():
 def test_general_question_goes_to_llm():
     s, *_ = fresh()
     fake = FakeOllama()
-    assert chat.answer(s, "What is the capital of France?", None) == ("fake answer", "LLM · fake-chat")
-    assert "Store information" not in fake.prompts[0] and "capital of France" in fake.prompts[0]
+    assert chat.answer(s, "Who wrote Hamlet?", None) == ("fake answer", "LLM · fake-chat")
+    assert "Store information" not in fake.prompts[0] and "Who wrote Hamlet" in fake.prompts[0]
+    assert "only help with books" in fake.prompts[0]  # the model is told to stay on topic
     assert raises(chat.answer, s, "   ", None) == "Type a question first"
+
+
+def test_off_topic_questions_are_refused():
+    s, *_ = fresh()
+    FakeOllama()
+    for reply in ("OFF TOPIC", "OFF TOPIC.", "off topic"):  # small models don't always copy it exactly
+        llm.chat = lambda system, prompt, model=None, reply=reply: reply
+        assert chat.answer(s, "What is 45 times 12?", None) == (chat.OFF_TOPIC_REPLY, "off topic")
 
 
 def test_finance_only_for_su():
