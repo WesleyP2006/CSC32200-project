@@ -1,11 +1,8 @@
 """Keyword search and image search (UC-03 and multimodal search). Backend only."""
-import json
 import os
 import shutil
 
 from ..errors import NoveltyError
-
-_model = None
 
 
 def keyword_search(store, q):
@@ -29,26 +26,37 @@ def keyword_search(store, q):
     return [b for _, b in scored]
 
 
-# ---- image search (CLIP) ----
-def _get_model():
-    global _model
-    if _model is None:
-        try:
-            from sentence_transformers import SentenceTransformer
-        except ImportError as e:
-            raise NoveltyError("Image search is not installed (see requirements.txt)") from e
-        _model = SentenceTransformer("clip-ViT-B-32")  # ~600 MB download the first time
-    return _model
+# ---- image search (OpenCV) ----
+MIN_MATCHES = 25  # test photos: the right book scored 260+ when clear, a wrong or unrelated one at most 18
 
 
-def _embed_image(path):
-    from PIL import Image
-    with Image.open(path) as im:
-        return _get_model().encode(im.convert("RGB"), normalize_embeddings=True)
+def _features(path):
+    """The picture's distinctive spots: their positions and descriptions."""
+    import cv2
+    import numpy as np
+    from PIL import Image, ImageOps
+    try:
+        with Image.open(path) as im:
+            gray = np.asarray(ImageOps.contain(im.convert("L"), (800, 800)))
+    except (OSError, ValueError, Image.DecompressionBombError) as e:
+        raise NoveltyError("Could not read that image") from e
+    points, descriptions = cv2.ORB_create(1500).detectAndCompute(gray, None)
+    return [p.pt for p in points], descriptions
 
 
-def _embed_text(text):
-    return _get_model().encode(text, normalize_embeddings=True)
+def _matches(cover, photo):
+    """How many spots on the cover also appear in the photo, laid out the same way."""
+    import cv2
+    import numpy as np
+    if cover[1] is None or photo[1] is None:
+        return 0
+    pairs = cv2.BFMatcher(cv2.NORM_HAMMING).knnMatch(cover[1], photo[1], k=2)
+    good = [p[0] for p in pairs if len(p) == 2 and p[0].distance < 0.75 * p[1].distance]
+    if len(good) < MIN_MATCHES:
+        return 0
+    _, same_layout = cv2.findHomography(np.float32([cover[0][m.queryIdx] for m in good]),
+                                        np.float32([photo[0][m.trainIdx] for m in good]), cv2.RANSAC, 5)
+    return 0 if same_layout is None else int(same_layout.sum())
 
 
 def _cover_file(data_dir, book):
@@ -61,52 +69,26 @@ def _cover_file(data_dir, book):
     return ""
 
 
-def _cover_vectors(store, data_dir):
-    """{book_id: vector}. Cached in data/cover_embeddings.json, recomputed if a cover changes."""
-    import numpy as np
-    cache_path = os.path.join(data_dir, "cover_embeddings.json")
+def image_search(store, data_dir, photo, top_k=5):
+    """Find the books whose cover is in the photo. Returns [(book, matches)], best first; empty if none."""
     try:
-        with open(cache_path) as fh:
-            cache = json.load(fh)
-    except (OSError, ValueError):
-        cache = {}
-    vectors, dirty = {}, False
+        import cv2  # noqa: F401
+        import numpy  # noqa: F401
+        import PIL  # noqa: F401
+    except ImportError as e:
+        raise NoveltyError("Image search needs: pip install -r requirements.txt") from e
+    wanted = _features(photo)
+    found = []
+    # shortcut: reads every cover on each search, cache the features if the store grows to hundreds of books
     for b in store.books:
         f = _cover_file(data_dir, b)
-        if not f:
-            continue
-        stamp = os.path.getmtime(f)
-        hit = cache.get(b["book_id"])
-        if not hit or hit["file"] != f or hit["mtime"] != stamp:
-            try:
-                v = _embed_image(f)
-            except OSError:
-                continue  # unreadable image file
-            cache[b["book_id"]] = {"file": f, "mtime": stamp, "vec": [float(x) for x in v]}
-            dirty = True
-        vectors[b["book_id"]] = np.array(cache[b["book_id"]]["vec"])
-    if dirty:
-        with open(cache_path, "w") as fh:
-            json.dump(cache, fh)
-    return vectors
-
-
-def image_search(store, data_dir, query, top_k=5):
-    """query is an image file path or a text description.
-    Returns [(book, similarity)] best first. Only books with a cover image are searched."""
-    import numpy as np
-    if not query or not str(query).strip():
-        raise NoveltyError("Choose an image or type a description")
-    vectors = _cover_vectors(store, data_dir)
-    if not vectors:
-        raise NoveltyError("No book covers to search yet: add cover images to the catalog first")
-    try:
-        q = _embed_image(query) if os.path.isfile(query) else _embed_text(str(query))
-    except OSError as e:
-        raise NoveltyError("Could not read that image") from e
-    by_id = {b["book_id"]: b for b in store.books}
-    ranked = sorted(((float(np.dot(q, v)), bid) for bid, v in vectors.items()), reverse=True)
-    return [(by_id[bid], score) for score, bid in ranked[:top_k]]
+        try:
+            n = _matches(_features(f), wanted) if f else 0
+        except NoveltyError:
+            continue  # unreadable cover file
+        if n >= MIN_MATCHES:
+            found.append((b, n))
+    return sorted(found, key=lambda p: -p[1])[:top_k]
 
 
 # ---- cover upload (used by the Add Book form) ----

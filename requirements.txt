@@ -1,6 +1,4 @@
-# Part 3: biometric login + multimodal search
+# Face login and image search
 numpy
 pillow
 opencv-python
-# CLIP image search (pulls in PyTorch; first run downloads ~600 MB)
-sentence-transformers

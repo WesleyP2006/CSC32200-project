@@ -11,7 +11,7 @@ The SRS leaves these open or asks for something heavier than needed. Defaults be
 | GUI toolkit | PyQt6 *or* CustomTkinter | **plain `tkinter`** | Ships with Python, zero installs. Swap to CustomTkinter later if looks matter; the widgets have the same names. |
 | Face ID | YOLO detect + a YOLO *classifier trained per user* | **YOLO detects the face, OpenCV LBPH identifies it** | Training a YOLO classifier at registration takes minutes and a GPU helps. LBPH trains in <1 s on a laptop from ~10 crops. Still "a simple YOLO-based procedure" per the constraint. |
 | Voice ID | MFCC + classifier | MFCC (librosa) + **sklearn KNN** | Smallest classifier that works with 3–5 samples per user. |
-| Picture search | "picture of a cover or figure" | **OpenCV ORB feature match** against stored covers, return top 3 by match count | No extra model, no embeddings. Works for photos of covers; weak on arbitrary illustrations — accepted. |
+| Picture search | "picture of a cover or figure" | **OpenCV ORB feature match** against stored covers, return every book with enough matches, best first | No extra model, no embeddings. Works for photos of covers; weak on arbitrary illustrations — accepted. |
 | RAG | "finds related text in local files" | Ollama `nomic-embed-text` + **plain-Python cosine similarity** over chunks cached in `data/rag_cache/` (keyword overlap if the embedding model is missing) | No vector DB, no numpy. A few hundred chunks search in milliseconds. |
 | Recommendations | "based on browsing and purchase history" | Top-rated books in the **categories the user bought from**; fallback = top `copies_sold` | Needs no browsing log. Appendix A has no history file; we don't add one. |
 | Rating weight | "greater weight to verified purchasers" | purchaser = 2, other = 1 | Any number works; pick one. |
@@ -84,7 +84,7 @@ Rules that keep it simple:
 ### `core/catalog.py`
 - `browse(category=None, author=None, since=None)`.
 - Keyword search lives in `core/search.py`: `keyword_search(q)` — every word must appear in title/author/category.
-- `search_image(path)` — ORB descriptors of the query vs. a cache of each cover's descriptors; return books with ≥ N good matches, best first. Invalid image ⇒ `NoveltyError`.
+- Picture search lives there too: `image_search(photo)` compares the photo's ORB features with each cover's; returns books with ≥ 25 matches, best first, or none. Invalid image ⇒ `NoveltyError`.
 - `recommend(user)` — see §1.
 - `order_lists()` — `(to_order, no_order)` from weighted averages, books with > 3 ratings only.
 - `add_book(fields)` — validate, `next_id("b")`, append, save.
