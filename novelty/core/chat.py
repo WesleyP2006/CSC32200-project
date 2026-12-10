@@ -29,13 +29,13 @@ ABOUT_ME = {"i", "me", "my", "mine", "myself", "im", "ive"}
 # "me" alone is not enough: "tell me the capital of France" must go to the LLM
 ABOUT_ACCOUNT = set(rag.terms("account balance money wallet deposit bought buy purchase spent paid order vip member "
                               "membership discount warning status suspended fined role"))
-# a VIP asking what to read; in anyone else's chat this is an ordinary question
+# VIPs get their own picks; everyone else gets an answer from the whole catalog
 ASKS_FOR_PICKS = re.compile(r"\b(recommend|suggest)\w*\b.*\b(books?|read|novels?|titles?)\b"
                             r"|\bshould i (read|buy)\b|\bread next\b|\b(books?|picks) for me\b")
 
 RAG_SYSTEM = ("You are the assistant of Novelty, a small bookstore desktop app. Answer the question using only "
               "the store information below. Keep it short: one to four sentences. If the information does not "
-              "answer the question, say that you don't have that information.")
+              "answer the question, say that you don't have that information. Never add details that are not there.")
 LLM_SYSTEM = ("You are the assistant of Novelty, a small bookstore desktop app. Answer the question directly and "
               "briefly, in one to four sentences. General-knowledge questions are fine: just answer them, with no "
               "disclaimer. You cannot see this store's own records, so ONLY when the question is about this "
@@ -53,23 +53,25 @@ def answer(store, question, user):
     words = set(re.findall(r"[a-z]+", question.lower().replace("'", "")))
     about_me = bool(ABOUT_ME & words and ABOUT_ACCOUNT & set(rag.terms(question)))
     mine = "your account" if about_me else None
-    if user and user["role"] == "VC" and ASKS_FOR_PICKS.search(question.lower()):
-        mine = "your picks"
+    picks = ASKS_FOR_PICKS.search(question.lower())
+    if picks:
+        mine = "your picks" if user and user["role"] == "VC" else "catalog"
     if not mine and scored and scored[0][0] >= limit and not can_see(user, scored[0][1]):
         return RESTRICTED, "restricted"  # refused before the model ever sees the hidden text
     hits = [c for s, c in scored if s >= limit and can_see(user, c)][:TOP_K]
     if mine:
         own = [c for _, c in scored if c["source"] == mine and can_see(user, c)]
-        hits = own + [c for c in hits if c not in own]
+        hits = own if picks else own + [c for c in hits if c not in own]
     if not hits:
         return llm.chat(LLM_SYSTEM, question), f"via LLM · {llm.CHAT_MODEL}"
 
     tag = "via RAG · " + ", ".join(dict.fromkeys(c["source"] for c in hits))
     if method == "keyword":
         tag += " (keyword match)"
+    system = RAG_SYSTEM + " Recommend one of these books and say why, from what is written here." if picks else RAG_SYSTEM
     context = "\n\n".join(f"[{c['source']}]\n{c['text']}" for c in hits)
     try:
-        return llm.chat(RAG_SYSTEM, f"Store information:\n{context}\n\nQuestion: {question}"), tag
+        return llm.chat(system, f"Store information:\n{context}\n\nQuestion: {question}"), tag
     except Unavailable:  # SR-08: retrieval still works without the model, so show what was found
         return hits[0]["text"], tag + " · Ollama is offline, showing the matching store text"
 

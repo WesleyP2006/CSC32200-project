@@ -11,6 +11,7 @@ from tkinter import ttk
 from . import ui
 from .core import askbook, chat, chat_setup
 from .errors import NoveltyError
+from .ui import px
 
 
 def session(app):
@@ -49,7 +50,7 @@ def in_background(app, fn, args, done):
 _setup = {"running": False, "text": "", "fraction": None}  # the one chat setup; it goes on if the person leaves the screen
 
 
-def setup_bar(app, parent):
+def setup_bar(app, parent, gap=0):
     """A "Set up chat" button with progress. Shows nothing when chat already works."""
     bar = ui.put(ui.frame(parent), 0)
 
@@ -66,6 +67,8 @@ def setup_bar(app, parent):
             return progress()
         if error or status["ready"]:
             return
+        if gap:
+            ui.put(ui.frame(bar, height=gap))
         if status["problem"]:
             return say(status["problem"], ui.RED)
         size = f'It downloads about {status["models_gb"]:.1f} GB' + ("." if status["installed"] else ", plus the free Ollama app.")
@@ -86,7 +89,7 @@ def setup_bar(app, parent):
         for w in bar.winfo_children():
             w.destroy()
         label = say("")
-        meter = ttk.Progressbar(bar, maximum=1.0, length=240)
+        meter = ttk.Progressbar(bar, maximum=1.0, length=px(240))
 
         def tick():
             if not bar.winfo_exists():
@@ -94,7 +97,7 @@ def setup_bar(app, parent):
             if _setup["running"]:
                 label.configure(text=_setup["text"])
                 if _setup["fraction"] is not None:
-                    meter.pack(anchor="w", pady=(2, 8))
+                    meter.pack(anchor="w", pady=px((2, 8)))
                     meter.configure(value=_setup["fraction"])
                 return app.after(300, tick)
             meter.destroy()
@@ -116,8 +119,8 @@ def chat_screen(app):
     s = session(app)
     role = app.role()
     app.heading("Chat with Novelty", {
-        "VS": "Ask about the store, our books, or anything else.",
-        "SU": "Ask about the store, the books, sales and finances, or anything else.",
+        "VS": "Ask about the store, our books, or anything else",
+        "SU": "Ask about the store, the books, sales and finances, or anything else",
     }.get(role, "Ask about the store, our books, your account, or anything else"))
 
     main, side = ui.columns(app.body)
@@ -125,7 +128,7 @@ def chat_screen(app):
     log = ui.put(ui.frame(main), 0)
     row = ui.put(ui.frame(main), 20)
     question = ui.Field(row, "Your question", "Type a question")
-    question.pack(side="left", fill="x", expand=True, padx=(0, 12))
+    question.pack(side="left", fill="x", expand=True, padx=px((0, 12)))
     send = ui.Button(row, "Send", lambda: ask())
     send.pack(side="left", anchor="s")
 
@@ -186,7 +189,7 @@ def ask_book_box(app, box, book):
     if not askbook.has_text(app.store, book):  # UC-11: tell the user the text is missing
         ui.put(ui.text(box, "The full text of this book is not available yet, so it can't answer questions.", color=ui.SOFT))
         return
-    setup_bar(app, box)
+    setup_bar(app, box, 1)
     s = session(app)
 
     names = askbook.chapter_names(app.store, book)
@@ -216,7 +219,7 @@ def ask_book_box(app, box, book):
     def show(*bubbles):
         for w in log.winfo_children():
             w.destroy()
-        log.pack(fill="x", pady=(14, 0), before=question)
+        log.pack(fill="x", pady=px((14, 0)), before=question)
         for b in bubbles:
             ui.put(ui.bubble(log, *b))
 

@@ -8,12 +8,14 @@ import json
 import os
 import socket
 import urllib.error
+import urllib.parse
 import urllib.request
 
 from ..errors import Unavailable
 
 CHAT_MODEL = os.environ.get("NOVELTY_CHAT_MODEL", "llama3.2")
 EMBED_MODEL = os.environ.get("NOVELTY_EMBED_MODEL", "nomic-embed-text")
+CONNECT_TIMEOUT = 3
 TIMEOUT = 180     # seconds; a small model on a laptop CPU can be slow on its first answer
 EMBED_BATCH = 64  # texts per /api/embed call, so a whole novel is not one giant request
 
@@ -25,7 +27,18 @@ def host():
     return (h if h.startswith("http") else "http://" + h).rstrip("/")
 
 
+def _check_running():
+    """On some computers a closed port never answers, so find out now instead of after TIMEOUT."""
+    url = urllib.parse.urlsplit(host())
+    try:
+        socket.create_connection((url.hostname, url.port or url.scheme), CONNECT_TIMEOUT).close()
+    except OSError:
+        raise Unavailable("Ollama is not running. Start the Ollama app (or run 'ollama serve') "
+                          "and try again.") from None
+
+
 def _post(path, body):
+    _check_running()
     model = body.get("model")
     req = urllib.request.Request(host() + path, data=json.dumps(body).encode(),
                                  headers={"Content-Type": "application/json"})

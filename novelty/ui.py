@@ -19,6 +19,24 @@ EDGE, LINE, PALE, HINT, RED, OFF = "#d3ddf8", "#d0dbf7", "#E8EFFF", "#757575", "
 HAND = "pointinghand" if sys.platform == "darwin" else "hand2"
 
 
+scale = 1.0
+
+
+def px(size):
+    """A size in the design, or a pair of them, in real pixels."""
+    if isinstance(size, tuple):
+        return tuple(px(n) for n in size)
+    return round(size * scale)
+
+
+def fit_screen():
+    """On Windows, draw at the screen's full sharpness instead of being stretched."""
+    global scale
+    if sys.platform == "win32":
+        ctypes.windll.shcore.SetProcessDpiAwareness(1)
+        scale = ctypes.windll.user32.GetDpiForSystem() / 96
+
+
 def load_fonts():
     """Let this app use the bundled fonts, without installing them. Call before opening the window."""
     files = glob.glob(os.path.join(ASSETS, "*.ttf"))
@@ -41,7 +59,7 @@ def load_fonts():
 
 def font(size=17, weight="Regular"):
     """weight: Regular, Semi, Bold, Heavy, or Title and Big for headlines and large numbers."""
-    return f"Novelty {weight}", -size
+    return f"Novelty {weight}", -px(size)
 
 
 _temp = tempfile.TemporaryDirectory()
@@ -64,6 +82,7 @@ def picture(img, w, h):
 
 @lru_cache(maxsize=None)
 def asset(name, w, h):
+    w, h = px(w), px(h)
     with Image.open(os.path.join(ASSETS, name)) as img:
         return picture(img.convert("RGBA").resize((w * 2, h * 2), Image.Resampling.LANCZOS), w, h)
 
@@ -84,7 +103,7 @@ def _photo(path, _changed, w, h, radius, outside):
 def photo(path, w, h=None, radius=5, outside=WHITE):
     """A picture file with rounded corners, cropped to fit, or None if it cannot be read."""
     try:
-        return _photo(path, os.path.getmtime(path), w, h, radius, outside)
+        return _photo(path, os.path.getmtime(path), px(w), h and px(h), px(radius), outside)
     except (OSError, ValueError, Image.DecompressionBombError):
         return None
 
@@ -132,12 +151,12 @@ def rounded(canvas, w, h, r, fill, edge=None, width=1, outside=BG):
 
 def put(w, gap=14, **kw):
     first = not w.master.pack_slaves()
-    w.pack(**{"fill": "x", "pady": (0 if first else gap, 0), **kw})
+    w.pack(**{"fill": "x", "pady": (0 if first else px(gap), 0), **kw})
     return w
 
 
-def frame(parent, **kw):
-    return tk.Frame(parent, bg=parent["bg"], **kw)
+def frame(parent, height=0):
+    return tk.Frame(parent, bg=parent["bg"], height=px(height))
 
 
 def text(parent, words, size=17, weight="Regular", color=INK, wrap=True, **kw):
@@ -147,7 +166,7 @@ def text(parent, words, size=17, weight="Regular", color=INK, wrap=True, **kw):
                      **{"padx": 0, "pady": 0, **kw})
     if wrap:
         # width: never ask for more room, or wrapping wider would widen the parent, which wraps wider, forever
-        label.configure(width=1, wraplength=260)
+        label.configure(width=1, wraplength=px(260))
         label.bind("<Configure>", lambda e: label.configure(wraplength=max(e.width, 60)))
     return label
 
@@ -170,18 +189,19 @@ def h2(parent, words):
 
 
 class Box(tk.Frame):
-    def __init__(self, parent, fill=WHITE, edge=EDGE, width=1, radius=18, padx=24, pady=24, **kw):
-        super().__init__(parent, bg=fill, **kw)
+    def __init__(self, parent, fill=WHITE, edge=EDGE, width=1, radius=18, padx=24, pady=24, height=0):
+        super().__init__(parent, bg=fill, height=px(height))
         self.look = {"r": radius, "fill": fill, "edge": edge, "width": width, "outside": parent["bg"]}
         self.back = tk.Canvas(self, bg=parent["bg"], highlightthickness=0, bd=0)
         self.back.place(relwidth=1, relheight=1)
         self.back.bind("<Configure>", lambda e: self.paint())
         self.inside = tk.Frame(self, bg=fill)
-        self.inside.pack(fill="both", expand=True, padx=padx, pady=pady)
+        self.inside.pack(fill="both", expand=True, padx=px(padx), pady=px(pady))
 
     def paint(self, **look):
         self.look.update(look)
-        rounded(self.back, self.back.winfo_width(), self.back.winfo_height(), **self.look)
+        rounded(self.back, self.back.winfo_width(), self.back.winfo_height(),
+                **{**self.look, "r": px(self.look["r"]), "width": px(self.look["width"])})
 
 
 def panel(parent):
@@ -196,7 +216,7 @@ class Button(tk.Canvas):
     def __init__(self, parent, words, command, kind="fill", active=False):
         face = font(17, "Semi" if kind == "nav" else "Bold")
         super().__init__(parent, bg=parent["bg"], highlightthickness=0, bd=0, cursor=HAND, takefocus=1,
-                         height=46 if kind == "nav" else 48, width=tkfont.Font(font=face).measure(words) + 46)
+                         height=px(46 if kind == "nav" else 48), width=tkfont.Font(font=face).measure(words) + px(46))
         self.words, self.command, self.kind, self.active, self.face = words, command, kind, active, face
         self.enabled, self.over = True, False
         self.bind("<Configure>", lambda e: self.paint())
@@ -233,9 +253,9 @@ class Button(tk.Canvas):
             fill, edge, color = PALE if self.active or self.over else outside, None, BLUE if self.active else INK
         if focus:
             edge = INK if self.kind == "fill" else BLUE
-        rounded(self, w, h, 12, fill, edge, 2, outside)
+        rounded(self, w, h, px(12), fill, edge, px(2), outside)
         self.delete("words")
-        x, anchor = (14, "w") if self.kind == "nav" else (w / 2, "center")
+        x, anchor = (px(14), "w") if self.kind == "nav" else (w / 2, "center")
         self.create_text(x, h / 2, text=self.words, font=self.face, fill=color, anchor=anchor, tags="words")
 
     def focus_get_safe(self):
@@ -298,7 +318,7 @@ class Field(tk.Frame):
                 if self.var.get():
                     ghost.place_forget()
                 else:
-                    ghost.place(x=2, rely=0.5, anchor="w")
+                    ghost.place(x=px(2), rely=0.5, anchor="w")
             self.var.trace_add("write", update)
             update()
 
@@ -306,9 +326,9 @@ class Field(tk.Frame):
         box = self.box.inside
         self.entry = shown = tk.Label(box, textvariable=self.var, font=font(), fg=INK, bg=WHITE, anchor="w", bd=0,
                                       padx=0, pady=0, width=1, takefocus=1, highlightthickness=0)
-        arrow = tk.Canvas(box, width=12, height=8, bg=WHITE, highlightthickness=0)
-        arrow.create_line(1, 1, 6, 6, 11, 1, fill=INK, width=2)
-        arrow.pack(side="right", padx=(8, 0))
+        arrow = tk.Canvas(box, width=px(12), height=px(8), bg=WHITE, highlightthickness=0)
+        arrow.create_line(*px((1, 1, 6, 6, 11, 1)), fill=INK, width=px(2))
+        arrow.pack(side="right", padx=px((8, 0)))
         shown.pack(side="left", fill="both", expand=True)
         menu = tk.Menu(self, tearoff=0)
         for c in self.choices:
@@ -333,22 +353,22 @@ def columns(parent):
     main, side = frame(both), frame(both)
 
     def arrange(event):
-        wide = event.width >= 832
-        both.columnconfigure(0, weight=1, minsize=event.width - 352 if wide else 0)
-        both.columnconfigure(1, weight=1 if wide else 0, minsize=352 if wide else 0)
+        wide = event.width >= px(832)
+        both.columnconfigure(0, weight=1, minsize=event.width - px(352) if wide else 0)
+        both.columnconfigure(1, weight=1 if wide else 0, minsize=px(352) if wide else 0)
         main.grid(row=0, column=0, sticky="new")
         side.grid(row=0 if wide else 1, column=1 if wide else 0, sticky="new",
-                  padx=(32 if wide else 0, 0), pady=(0 if wide else 32, 0))
+                  padx=px((32 if wide else 0, 0)), pady=px((0 if wide else 32, 0)))
 
     both.bind("<Configure>", arrange)
     main.grid(row=0, column=0, sticky="new")
-    side.grid(row=0, column=1, sticky="new", padx=(32, 0))
+    side.grid(row=0, column=1, sticky="new", padx=px((32, 0)))
     return main, side
 
 
 def spread(parent, items, n=2, gap=18):
     """Lay out items (functions that make a widget in the parent they are given) in n equal columns."""
-    grid = frame(parent)
+    grid, gap = frame(parent), px(gap)
     for i, make in enumerate(items):
         c = i % n
         make(grid).grid(row=i // n, column=c, sticky="nsew", pady=(gap if i >= n else 0, 0),
@@ -384,8 +404,8 @@ def table(parent, headings, rows):
             else:
                 w = text(grid, cell, *((14, "Bold", SOFT) if r == 0 else ()), wrap=False)
             widths[c] = max(widths[c], w.winfo_reqwidth())
-            w.grid(row=r * 2, column=c, sticky="w", padx=10, pady=22 if callable(cell) else 12)
-        tk.Frame(grid, bg=LINE, height=1).grid(row=r * 2 + 1, column=0, columnspan=len(headings), sticky="ew")
+            w.grid(row=r * 2, column=c, sticky="w", padx=px(10), pady=px(22 if callable(cell) else 12))
+        tk.Frame(grid, bg=LINE, height=px(1)).grid(row=r * 2 + 1, column=0, columnspan=len(headings), sticky="ew")
     for c, w in enumerate(widths):
         grid.columnconfigure(c, weight=max(w, 1))
     return grid
@@ -394,7 +414,7 @@ def table(parent, headings, rows):
 def bubble(parent, words, mine=False, note="", error=False):
     row = frame(parent)
     if not mine:
-        tk.Label(row, image=asset("face.png", 34, 40), bg=row["bg"], bd=0).pack(side="left", anchor="s", padx=(0, 12))
+        tk.Label(row, image=asset("face.png", 34, 40), bg=row["bg"], bd=0).pack(side="left", anchor="s", padx=px((0, 12)))
     box = Box(row, BLUE if mine else PALE, None, radius=16, padx=18, pady=12)
     box.pack(side="right" if mine else "left")
     color = WHITE if mine else RED if error else INK
@@ -406,6 +426,6 @@ def bubble(parent, words, mine=False, note="", error=False):
 
     def fit(event):
         for label in labels:
-            label.configure(wraplength=max(round(event.width * (0.82 if mine else 0.92)) - 36 - (0 if mine else 46), 80))
+            label.configure(wraplength=max(round(event.width * (0.82 if mine else 0.92)) - px(36) - px(0 if mine else 46), 80))
     row.bind("<Configure>", fit)
     return row

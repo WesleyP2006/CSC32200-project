@@ -24,15 +24,22 @@ def _lib():
     if _models is None:
         try:
             import cv2
+            import numpy as np
         except ImportError as e:
             raise NoveltyError("Face recognition is not installed (see requirements.txt)") from e
+
+        def model(name):  # read it here: on Windows, OpenCV cannot open a path with an accent in it
+            with open(os.path.join(MODELS, name), "rb") as fh:
+                return np.frombuffer(fh.read(), np.uint8)
+
+        no_config = np.empty(0, np.uint8)
         try:
             _models = (cv2,
-                       cv2.dnn.readNetFromONNX(os.path.join(MODELS, "yolov8n-face.onnx")),
-                       cv2.FaceDetectorYN.create(os.path.join(MODELS, "face_detection_yunet_2023mar.onnx"),
-                                                 "", (320, 320), 0.6),
-                       cv2.FaceRecognizerSF.create(os.path.join(MODELS, "face_recognition_sface_2021dec.onnx"), ""))
-        except cv2.error as e:
+                       cv2.dnn.readNetFromONNX(model("yolov8n-face.onnx")),
+                       cv2.FaceDetectorYN.create("onnx", model("face_detection_yunet_2023mar.onnx"), no_config,
+                                                 (320, 320), 0.6),
+                       cv2.FaceRecognizerSF.create("onnx", model("face_recognition_sface_2021dec.onnx"), no_config))
+        except (OSError, cv2.error) as e:
             raise NoveltyError("The face recognition models are missing from novelty/models") from e
     return _models
 

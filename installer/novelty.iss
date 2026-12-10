@@ -3,6 +3,7 @@
 AppId=WHJJN.Novelty
 AppName=Novelty
 AppVersion=1.0.0
+AppPublisher=Team WHJJN
 DefaultDirName={autopf}\Novelty
 PrivilegesRequired=lowest
 DisableProgramGroupPage=yes

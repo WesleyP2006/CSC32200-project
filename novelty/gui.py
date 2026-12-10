@@ -2,6 +2,7 @@
 
 Run from the repo root:  python3 -m novelty.gui
 """
+import gc
 import math
 import os
 from datetime import datetime
@@ -16,6 +17,7 @@ from .core import accounts, catalog, reviews, search  # noqa: E402
 from .errors import NoveltyError  # noqa: E402
 from .paths import DATA_DIR  # noqa: E402
 from .store import Store  # noqa: E402
+from .ui import px  # noqa: E402
 
 ROLE_NAMES = {"RC": "Customer", "VC": "VIP", "SU": "Admin"}
 
@@ -30,12 +32,15 @@ def _num(text, cast):
 
 class App(tk.Tk):
     def __init__(self, store):
+        gc.disable()  # old screens must be cleaned up on the main thread, so show() does it
         ui.load_fonts()
+        ui.fit_screen()
         super().__init__()
         self.title("Novelty")
         self.light_mode()
-        self.geometry(f"{min(1280, self.winfo_screenwidth() - 40)}x{min(800, self.winfo_screenheight() - 120)}")
-        self.minsize(820, 540)
+        w, h = self.winfo_screenwidth() - px(40), self.winfo_screenheight() - px(120)
+        self.geometry(f"{min(px(1280), w)}x{min(px(800), h)}")
+        self.minsize(min(px(820), w), min(px(540), h))
         self.configure(bg=ui.BG)
         self.iconphoto(True, tk.PhotoImage(file=os.path.join(ui.ASSETS, "icon.png")))
         self.store = store
@@ -43,10 +48,10 @@ class App(tk.Tk):
         self.current = None
         self.admin_tab = 0
         self.ai_session = None  # chat history and Ask-the-Book count, see gui_chat.session
-        self.nav = tk.Frame(self, bg=ui.WHITE, width=223)
+        self.nav = tk.Frame(self, bg=ui.WHITE, width=px(223))
         self.nav.pack(side="left", fill="y")
         self.nav.pack_propagate(False)
-        tk.Frame(self, bg=ui.EDGE, width=1).pack(side="left", fill="y")
+        tk.Frame(self, bg=ui.EDGE, width=px(1)).pack(side="left", fill="y")
         self._scrolling_body()
         self.show(self.home)
 
@@ -67,7 +72,7 @@ class App(tk.Tk):
         page = self.page = tk.Frame(self.canvas, bg=ui.BG)
         window = self.canvas.create_window(0, 0, anchor="nw", window=page)
         page.columnconfigure(0, weight=1)
-        self.body = tk.Frame(page, bg=ui.BG, padx=40, pady=32)
+        self.body = tk.Frame(page, bg=ui.BG, padx=px(40), pady=px(32))
 
         def moved(first, last):
             bar.set(first, last)
@@ -92,21 +97,22 @@ class App(tk.Tk):
                 self.canvas.yview_scroll(int(pixels), "units")
 
         def wheel(event):  # one notch is 120, but 1 on a Mac with Tk 8
-            scroll(event, -event.delta * 15 if abs(event.delta) < 30 else -event.delta / 3)
+            scroll(event, ui.scale * (-event.delta * 15 if abs(event.delta) < 30 else -event.delta / 3))
 
         def touchpad(event):  # Tk 9: the low 16 bits are the vertical movement, as a signed number
             scroll(event, 0x8000 - ((event.delta & 0xFFFF) ^ 0x8000))
 
-        def reveal(event):  # moving with the Tab key must not lose the focused control below the window
-            w = event.widget
-            if isinstance(w, str) or not w.winfo_exists() or not str(w).startswith(f"{self.body}."):
+        def reveal(_):  # moving with the Tab key must not lose the focused control below the window
+            w = self.focus_get()
+            if w is None or not str(w).startswith(f"{self.body}."):
                 return
             top = w.winfo_rooty() - page.winfo_rooty()
             if not 0 <= top - self.canvas.canvasy(0) <= self.canvas.winfo_height() - w.winfo_height():
-                self.canvas.yview_moveto(max(top - 40, 0) / page.winfo_height())
+                self.canvas.yview_moveto(max(top - px(40), 0) / page.winfo_height())
 
         self.bind_all("<MouseWheel>", wheel)
-        self.bind_all("<FocusIn>", reveal)
+        for tab in ("<<NextWindow>>", "<<PrevWindow>>"):
+            self.bind_all(tab, reveal, add="+")
         if tk.TkVersion >= 9:
             self.bind_all("<TouchpadScroll>", touchpad)
 
@@ -118,7 +124,7 @@ class App(tk.Tk):
         self.unbind("<Return>")
         for w in self.nav.winfo_children() + self.body.winfo_children():
             w.destroy()
-        tk.Label(self.nav, image=ui.asset("logo.png", 160, 40), bg=ui.WHITE, bd=0).pack(anchor="w", padx=32, pady=(28, 27))
+        tk.Label(self.nav, image=ui.asset("logo.png", 160, 40), bg=ui.WHITE, bd=0).pack(anchor="w", padx=px(32), pady=px((28, 27)))
         items = [("Home", self.home), ("Browse", self.browse), ("Chat", self.chat)]
         if self.user is None:
             items += [("Register", self.register), ("Log in", self.login)]
@@ -130,11 +136,12 @@ class App(tk.Tk):
             items.append(("Log out", self.logout))
         inside = {self.book: self.browse, self.login_list: self.login, self.admin_setup: self.login}.get(screen, screen)
         for label, fn in items:
-            ui.Button(self.nav, label, lambda f=fn: self.show(f), "nav", fn == inside).pack(fill="x", padx=18, pady=(0, 4))
+            ui.Button(self.nav, label, lambda f=fn: self.show(f), "nav", fn == inside).pack(fill="x", padx=px(18), pady=px((0, 4)))
         who = "Visitor"
         if self.user:
             who = self.user["name"] + (f' · ${self.user["balance"]:.2f}' if self.role() != "SU" else "")
-        ui.text(self.nav, who, color=ui.SOFT, wrap=False).pack(side="bottom", anchor="w", padx=32, pady=(0, 42))
+        ui.text(self.nav, who, color=ui.SOFT).pack(side="bottom", fill="x", padx=px(32), pady=px((0, 42)))
+        gc.collect()
         screen(*args)
         self.canvas.yview_moveto(0)
 
@@ -158,9 +165,9 @@ class App(tk.Tk):
         self.show(*then)
 
     def heading(self, words, sub=None):
-        ui.text(self.body, words, 38, "Title", pady=2).pack(fill="x")
+        ui.text(self.body, words, 38, "Title", pady=px(2)).pack(fill="x")
         if sub:
-            ui.text(self.body, sub, 18, color=ui.SOFT).pack(fill="x", pady=(4, 0))
+            ui.text(self.body, sub, 18, color=ui.SOFT).pack(fill="x", pady=px((4, 0)))
         ui.frame(self.body, height=26 if sub else 24).pack()
 
     def book_grid(self, parent, books):
@@ -170,7 +177,7 @@ class App(tk.Tk):
 
     def book_card(self, parent, b):
         box = ui.Box(parent, radius=16, padx=17, pady=17)
-        self.cover(box.inside, b, 78, 114).pack(side="left", padx=(0, 18))
+        self.cover(box.inside, b, 78, 114).pack(side="left", padx=px((0, 18)))
         words = ui.frame(box.inside)
         words.pack(side="left", fill="x", expand=True)
         ui.text(words, b["title"], weight="Bold").pack(fill="x")
@@ -182,7 +189,7 @@ class App(tk.Tk):
 
     def ask_card(self, parent):
         box = ui.Box(parent, ui.BLUE, ui.BLUE, radius=16, padx=17, pady=17)
-        tk.Label(box.inside, image=ui.asset("face.png", 78, 93), bg=ui.BLUE, bd=0).pack(side="left", padx=(0, 18))
+        tk.Label(box.inside, image=ui.asset("face.png", 78, 93), bg=ui.BLUE, bd=0).pack(side="left", padx=px((0, 18)))
         words = ui.frame(box.inside)
         words.pack(side="left", fill="x", expand=True)
         ui.text(words, "Not sure what to read?", 19, "Bold", ui.WHITE).pack(fill="x")
@@ -249,11 +256,11 @@ class App(tk.Tk):
         self.heading(b["title"], f'{b["author"]} · {b["category"]}' + (f" · Rated {avg} out of 5" if n else ""))
         main, side = ui.columns(self.body)
         top = ui.put(ui.frame(main))
-        self.cover(top, b, 170).pack(side="left", anchor="n", padx=(0, 26))
+        self.cover(top, b, 170).pack(side="left", anchor="n", padx=px((0, 26)))
         info = ui.frame(top)
         info.pack(side="left", anchor="n")
         ui.text(info, f'${b["price"]:.2f}', 32, "Bold", wrap=False).pack(anchor="w")
-        ui.text(info, f'{b["stock"]} in stock' if b["stock"] else "Out of stock", wrap=False).pack(anchor="w", pady=12)
+        ui.text(info, f'{b["stock"]} in stock' if b["stock"] else "Out of stock", wrap=False).pack(anchor="w", pady=px(12))
         if self.role() in ("RC", "VC"):
             price = accounts.checkout_price(self.user, b)
             words = f"Buy for ${price:.2f}" + (" (VIP 10% off)" if self.role() == "VC" else "")
@@ -270,7 +277,7 @@ class App(tk.Tk):
         names = {u["user_id"]: u["name"] for u in self.store.users}
         for r in reversed(rs):
             line = ui.put(ui.frame(main))
-            ui.text(line, "★" * r["stars"] + "☆" * (5 - r["stars"]), wrap=False).pack(side="left", padx=(0, 5))
+            ui.text(line, "★" * r["stars"] + "☆" * (5 - r["stars"]), wrap=False).pack(side="left", padx=px((0, 5)))
             ui.text(line, names.get(r["user_id"], "Visitor"), weight="Bold", wrap=False).pack(side="left")
             if r["verified"]:
                 ui.text(line, ", purchased", wrap=False).pack(side="left")
@@ -281,7 +288,7 @@ class App(tk.Tk):
         row.columnconfigure(0, weight=1, uniform="review")
         row.columnconfigure(1, weight=2, uniform="review")
         stars = ui.Field(row, "Stars", choices=["5 stars", "4 stars", "3 stars", "2 stars", "1 star"])
-        stars.grid(row=0, column=0, sticky="ew", padx=(0, 12))
+        stars.grid(row=0, column=0, sticky="ew", padx=px((0, 12)))
         comment = ui.Field(row, "Your comment")
         comment.grid(row=0, column=1, sticky="ew")
         ui.put(ui.Button(main, "Post review", lambda: self.run(
@@ -370,14 +377,14 @@ class App(tk.Tk):
                  ("Accounts", self.admin_accounts), ("Order lists", self.admin_orders))
         for i, (words, _) in enumerate(pages):
             tab = ui.frame(tabs)
-            tab.pack(side="left", padx=(0, 22))
+            tab.pack(side="left", padx=px((0, 22)))
 
             def pick(i=i):
                 self.admin_tab = i
                 self.show(self.admin)
 
-            ui.link(tab, words, pick, "Bold", underline=False).pack(pady=(8, 11))
-            tk.Frame(tab, height=4, bg=ui.INK if i == self.admin_tab else ui.BG).pack(fill="x")
+            ui.link(tab, words, pick, "Bold", underline=False).pack(pady=px((8, 11)))
+            tk.Frame(tab, height=px(4), bg=ui.INK if i == self.admin_tab else ui.BG).pack(fill="x")
         pages[self.admin_tab][1](main, ui.panel(side))
 
     def admin_books(self, main, side):
@@ -444,14 +451,14 @@ class App(tk.Tk):
 
 
 def meter(parent, part):
-    bar = ui.put(tk.Canvas(parent, width=1, height=12, bg=parent["bg"], highlightthickness=0))
+    bar = ui.put(tk.Canvas(parent, width=1, height=px(12), bg=parent["bg"], highlightthickness=0))
 
     def paint(event):
-        ui.rounded(bar, event.width, 12, 6, ui.WHITE, ui.INK, 1, parent["bg"])
+        ui.rounded(bar, event.width, px(12), px(6), ui.WHITE, ui.INK, px(1), parent["bg"])
         bar.delete("done")
-        end = 6 + (event.width - 12) * min(part, 1)
+        end = px(6) + (event.width - px(12)) * min(part, 1)
         if part > 0:
-            bar.create_line(6, 6, end, 6, width=9, fill=ui.BLUE, capstyle="round", tags="done")
+            bar.create_line(px(6), px(6), end, px(6), width=px(9), fill=ui.BLUE, capstyle="round", tags="done")
 
     bar.bind("<Configure>", paint)
 
