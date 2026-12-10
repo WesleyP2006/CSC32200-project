@@ -138,7 +138,6 @@ def ask_book_box(app, parent, book):
         return
     s = session(app)
 
-    # Spoiler guard: the reader picks the last chapter they have read, and answers stop there
     names = askbook.chapter_names(app.store, book)
     pick = None
     if names:
@@ -188,9 +187,9 @@ def ask_book_box(app, parent, book):
                 return
             button.state(["!disabled"])
             out.configure(text=f"Q: {text}\n" + (f"A: {result[0]}" if result else error))
-            if result and result[2]:  # the sentence the answer is based on
+            if result and result[2]:
                 where, sentence = result[2]
-                source.configure(text=f"Based on {where}: “{sentence}”" if where else f"Based on: “{sentence}”")
+                source.configure(text="Closest passage" + (f", {where}" if where else "") + f": “{sentence}”")
             note.configure(text=(f"[{result[1]}]   " if result else "") + limit_note())
 
         in_background(app, askbook.answer, (app.store, book, text, app.user, s, read_up_to), done)
