@@ -31,8 +31,7 @@ def image_search_bar(app, parent, results):
             return
         busy["on"] = True
         btn.state(["disabled"])
-        status.config(text="Searching… the first search downloads the image model (about 600 MB) "
-                           "and can take several minutes.")
+        status.config(text="Searching…")
         outcome = {}
 
         def work():
@@ -40,7 +39,7 @@ def image_search_bar(app, parent, results):
                 outcome["hits"] = search.image_search(app.store, DATA_DIR, path)
             except NoveltyError as e:
                 outcome["error"] = str(e)
-            except Exception as e:  # model download or load problems: show them instead of hanging
+            except Exception as e:  # show it instead of hanging
                 outcome["error"] = f"Image search failed: {e}"
 
         worker = threading.Thread(target=work, daemon=True)
@@ -60,7 +59,10 @@ def image_search_bar(app, parent, results):
             for w in results.winfo_children():
                 w.destroy()
             hits = outcome["hits"]
-            ttk.Label(results, text=f"{len(hits)} closest match(es) to your image").pack(anchor="w")
+            if not hits:
+                ttk.Label(results, text="No book in the store has that cover. Try a clearer photo.").pack(anchor="w")
+                return
+            ttk.Label(results, text=f"{len(hits)} match(es) for your image").pack(anchor="w")
             app.book_table(results, [bk for bk, _ in hits])
 
         poll()

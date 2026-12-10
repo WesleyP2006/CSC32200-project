@@ -9,7 +9,6 @@ a = Analysis(
     pathex=[root],
     datas=[(os.path.join(root, "build", "data"), "data"),
            (os.path.join(root, "novelty", "models"), os.path.join("novelty", "models"))],
-    excludes=["sentence_transformers", "torch"],  # image search: too big to pack (the app says it is not installed)
 )
 exe = EXE(PYZ(a.pure), a.scripts, exclude_binaries=True, name="Novelty", console=False, icon="icon.png")
 files = COLLECT(exe, a.binaries, a.datas, name="Novelty")

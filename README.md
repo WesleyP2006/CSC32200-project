@@ -3,7 +3,7 @@
 AI enabled desktop bookstore for CSC 32200. Python 3.9+. Face login and image search need `pip install -r requirements.txt`.
 
 - Run the app: `python3 -m novelty.gui`
-- Run the tests: `python3 tests/test_core.py`, `python3 tests/test_ai.py`, `python3 tests/test_chat_setup.py` and `python3 tests/test_auth.py`
+- Run the tests: `python3 tests/test_core.py`, `python3 tests/test_ai.py`, `python3 tests/test_chat_setup.py`, `python3 tests/test_auth.py` and `python3 tests/test_search.py`
 - Reset the demo data: `git checkout -- data`
 - Design: [docs/DESIGN.md](docs/DESIGN.md)
 
