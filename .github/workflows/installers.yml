@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.14"}
-      - run: pip install pyinstaller numpy pillow opencv-python
+      - run: pip install pyinstaller numpy pillow opencv-python "dmgbuild; sys_platform == 'darwin'"
       - run: python tests/test_core.py && python tests/test_ai.py && python tests/test_chat_setup.py && python tests/test_auth.py
         shell: bash
       - if: runner.os == 'Windows'
