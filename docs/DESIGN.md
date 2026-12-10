@@ -122,7 +122,7 @@ Rules that keep it simple:
   1. build chunks: `store_info/*.txt` (everyone; files named `finance*`/`admin*` are SU only), the **catalog** (live from books.json), a **finance report** (SU only, live from transactions.csv), and **"your account"** (balance, purchases, membership: only the logged-in RC/VC it describes).
   2. top 3 chunks the user may see with score ≥ threshold ⇒ prompt = chunks + question, tag `"via RAG · hours.txt"`.
   3. checked first: the single best match is a chunk this user may not see ⇒ `"Sorry, that information is only available to the store administrator."`, tag `"restricted"`. The model never sees hidden chunks (SR-03).
-  4. nothing matches ⇒ question alone, tag `"LLM · llama3.2"`; its system prompt says it cannot see store records.
+  4. nothing matches ⇒ question alone, tag `"LLM · llama3.2"`; its system prompt says it cannot see store records, and that it only helps with books, reading and the store. Anything else (math homework, code, essays) gets `"Sorry, I can only help with books, reading and the Novelty store."`, tag `"off topic"`.
   - Questions about yourself ("my", "I", "me") always get the asker's own account chunks and are never refused.
   5. Ollama down: a RAG hit still shows the matching store text; an LLM question raises `Unavailable` (SR-08).
 
