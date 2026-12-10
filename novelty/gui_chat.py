@@ -9,7 +9,7 @@ import threading
 import tkinter as tk
 from tkinter import ttk
 
-from .core import askbook, chat
+from .core import askbook, chat, chat_setup
 from .errors import NoveltyError
 
 
@@ -46,6 +46,74 @@ def in_background(app, fn, args, done):
     app.after(150, poll)
 
 
+_setup = {"running": False, "text": "", "fraction": None}  # the one chat setup; it goes on if the person leaves the screen
+
+
+def setup_bar(app, parent):
+    """A "Set up chat" button with progress. Shows nothing when chat already works."""
+    bar = ttk.Frame(parent)
+    bar.pack(fill="x")
+
+    def say(text, **kw):
+        label = ttk.Label(bar, text=text, wraplength=640, justify="left", **kw)
+        label.pack(anchor="w")
+        return label
+
+    def check():
+        in_background(app, chat_setup.status, (), show)
+
+    def show(status, error):
+        if not bar.winfo_exists():
+            return
+        if _setup["running"]:
+            return progress()
+        if error or status["ready"]:
+            return
+        if status["problem"]:
+            return say(status["problem"], foreground="firebrick")
+        size = f'It downloads about {status["models_gb"]:.1f} GB' + ("." if status["installed"] else ", plus the free Ollama app.")
+        if status["warning"]:
+            say(status["warning"], foreground="firebrick")
+        say(f"Chat is not set up on this computer yet. {size}", style="Sub.TLabel")
+        ttk.Button(bar, text="Set up chat", command=start).pack(anchor="w", pady=(2, 8))
+
+    def start():
+        if not _setup["running"]:
+            _setup.update(running=True, text="Checking this computer…", fraction=None)
+            in_background(app, chat_setup.run, (lambda text, fraction: _setup.update(text=text, fraction=fraction),),
+                          lambda _, error: _setup.update(running=False, text=error or ""))
+        progress()
+
+    def progress():
+        for w in bar.winfo_children():
+            w.destroy()
+        label = say("")
+        meter = ttk.Progressbar(bar, maximum=1.0, length=400)
+
+        def tick():
+            if not bar.winfo_exists():
+                return
+            if _setup["running"]:
+                label.configure(text=_setup["text"])
+                if _setup["fraction"] is not None:
+                    meter.pack(anchor="w", pady=(2, 8))
+                    meter.configure(value=_setup["fraction"])
+                return app.after(300, tick)
+            meter.destroy()
+            if _setup["text"]:
+                label.configure(text=_setup["text"], foreground="firebrick")
+                check()  # shows the button again
+            else:
+                label.configure(text="Chat is ready.")
+
+        tick()
+
+    if _setup["running"]:
+        progress()
+    else:
+        check()
+
+
 def chat_screen(app):
     s = session(app)
     role = app.role()
@@ -54,6 +122,7 @@ def chat_screen(app):
         "SU": "Ask about the store, the books, sales and finances, or anything else.",
     }.get(role, "Ask about the store, our books, your account, or anything else."))
 
+    setup_bar(app, app.body)
     frame = ttk.Frame(app.body)
     frame.pack(fill="both", expand=True)
     log = tk.Text(frame, wrap="word", height=16, padx=10, pady=8, relief="flat", borderwidth=0,
@@ -136,6 +205,7 @@ def ask_book_box(app, parent, book):
         ttk.Label(box, text="The full text of this book is not available yet, so it can't answer questions.",
                   style="Sub.TLabel").pack(anchor="w")
         return
+    setup_bar(app, box)
     s = session(app)
     row = ttk.Frame(box)
     row.pack(fill="x")
