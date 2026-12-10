@@ -64,6 +64,36 @@ def test_taboo_filter_and_warnings():
     assert "blah" in s.taboo()
 
 
+def test_demoted_vip_must_earn_it_again():
+    s, u = fresh()
+    s.books[0]["stock"] = 20
+    accounts.deposit(s, u, 200)
+    for _ in range(4):
+        accounts.purchase(s, u, s.books[0])
+    assert u["role"] == "VC"
+    raises(reviews.rate, s, s.books[0], u, 1, "darn heck darn heck")
+    for _ in range(3):
+        assert u["role"] == "RC"
+        accounts.purchase(s, u, s.books[0])
+    assert u["role"] == "RC" and accounts.vip_progress(s, u) == (3, 30.0)
+    accounts.purchase(s, u, s.books[0])
+    assert u["role"] == "VC"
+
+
+def test_recommendations_follow_browsing():
+    s, u = fresh()
+    s.books = [dict(s.books[0], book_id=f"b{i}", category=c, copies_sold=n)
+               for i, (c, n) in enumerate((("x", 9), ("x", 8), ("x", 7), ("sci", 0), ("sci", 0)))]
+    top = lambda who: [b["book_id"] for b in catalog.recommend(s, who)]
+    assert top(u) == top(None) == ["b0", "b1", "b2"]
+    catalog.record_view(s, u, s.books[3])
+    s.views = Store(s.dir).views
+    assert set(top(u)[:2]) == {"b3", "b4"} and top(None) == ["b0", "b1", "b2"]
+    for _ in range(10):
+        catalog.record_view(s, None, s.books[4])
+    assert top(None)[0] == "b4"
+
+
 def test_weighted_avg_and_order_lists():
     s, u = fresh()
     accounts.deposit(s, u, 20)

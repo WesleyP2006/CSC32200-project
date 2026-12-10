@@ -26,8 +26,8 @@ def make_dmg():
         "background": os.path.join(ROOT, "installer", "background.png"),  # background@2x.png is used on Retina screens
         "window_rect": ((200, 120), (640, 520 + 28)),  # 28: the title bar
         "icon_locations": {"Novelty.app": (166, 194), "Applications": (474, 194)},
-        "icon_size": 112,
-        "text_size": 13,
+        "icon_size": 124,
+        "text_size": 14,
     })
 
 

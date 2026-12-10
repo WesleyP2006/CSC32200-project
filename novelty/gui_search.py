@@ -4,22 +4,20 @@ gui.py calls image_search_bar(app, parent, results) and cover_picker(parent).
 """
 import threading
 import tkinter as tk
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, messagebox
 
+from . import ui
 from .core import search
 from .errors import NoveltyError
 from .paths import DATA_DIR
-
 
 
 def image_search_bar(app, parent, results):
     """Adds a 'Search by cover image' button; shows the closest books inside `results`.
     The search runs in a background thread so the window never freezes."""
     busy = {"on": False}
-    btn = ttk.Button(parent, text="Search by cover image…")
-    btn.pack(anchor="w", pady=2)
-    status = ttk.Label(parent, text="", style="Sub.TLabel")
-    status.pack(anchor="w")
+    btn = ui.put(ui.Button(parent, "Search with a cover image", lambda: go(), "line"))
+    status = ui.text(parent, "Searching…", color=ui.SOFT)
 
     def go():
         if busy["on"]:
@@ -30,8 +28,8 @@ def image_search_bar(app, parent, results):
         if not path:
             return
         busy["on"] = True
-        btn.state(["disabled"])
-        status.config(text="Searching…")
+        btn.enable(False)
+        ui.put(status)
         outcome = {}
 
         def work():
@@ -52,31 +50,44 @@ def image_search_bar(app, parent, results):
             busy["on"] = False
             if not btn.winfo_exists():  # the user left this screen while it was running
                 return
-            btn.state(["!disabled"])
-            status.config(text="")
+            btn.enable()
+            status.pack_forget()
             if "error" in outcome:
                 return messagebox.showerror("Novelty", outcome["error"])
             for w in results.winfo_children():
                 w.destroy()
             hits = outcome["hits"]
             if not hits:
-                ttk.Label(results, text="No book in the store has that cover. Try a clearer photo.").pack(anchor="w")
+                ui.put(ui.text(results, "No book in the store has that cover. Try a clearer photo."))
                 return
-            ttk.Label(results, text=f"{len(hits)} match(es) for your image").pack(anchor="w")
-            app.book_table(results, [bk for bk, _ in hits])
+            app.book_grid(results, [bk for bk, _ in hits])
 
         poll()
 
-    btn.config(command=go)
-
 
 def cover_picker(parent):
-    """Adds a 'Cover image' row (optional) to a form. Returns a StringVar holding the chosen file path."""
+    """The (optional) cover image of a new book. Returns a StringVar holding the chosen file path."""
     var = tk.StringVar()
-    row = ttk.Frame(parent)
-    row.pack(fill="x", pady=2)
-    ttk.Label(row, text="Cover image").pack(side="left", padx=(0, 8))
-    ttk.Entry(row, textvariable=var, width=30, state="readonly").pack(side="left")
+    ui.put(ui.h2(parent, "Cover image"))
+    spot = ui.put(tk.Canvas(parent, height=204, width=1, bg=parent["bg"], highlightthickness=0))
+
+    def show(*_):
+        w = spot.winfo_width()
+        spot.delete("all")
+        spot.picture = ui.photo(var.get(), 130, 196, outside=parent["bg"]) if var.get() else None
+        if spot.picture:
+            spot.create_image(w / 2, 102, image=spot.picture)
+        else:
+            x, y, dashes = w - 1, 203, {"width": 2, "dash": (6, 4)}
+            for line in ((11, 1, x - 10, 1), (11, y, x - 10, y), (1, 11, 1, y - 10), (x, 11, x, y - 10)):
+                spot.create_line(*line, fill=ui.SOFT, **dashes)
+            for left, top, start in ((1, 1, 90), (x - 20, 1, 0), (1, y - 20, 180), (x - 20, y - 20, 270)):
+                spot.create_arc(left, top, left + 20, top + 20, start=start, extent=90, style="arc", outline=ui.SOFT, **dashes)
+            words = "That image can't be read" if var.get() else "No image chosen"
+            spot.create_text(w / 2, 102, text=words, font=ui.font(), fill=ui.INK)
+
+    spot.bind("<Configure>", show)
+    var.trace_add("write", show)
 
     def browse():
         path = filedialog.askopenfilename(
@@ -84,7 +95,8 @@ def cover_picker(parent):
             filetypes=[("Images", "*.png *.jpg *.jpeg *.webp *.bmp"), ("All files", "*.*")])
         if path:
             var.set(path)
+            ui.put(clear)
 
-    ttk.Button(row, text="Browse…", command=browse).pack(side="left", padx=6)
-    ttk.Button(row, text="Clear", command=lambda: var.set("")).pack(side="left")
+    ui.put(ui.Button(parent, "Choose image", browse, "line"))
+    clear = ui.Button(parent, "Remove image", lambda: (var.set(""), clear.pack_forget()), "line")
     return var

@@ -34,8 +34,10 @@ def test_identify_picks_owner_and_rejects_stranger():
         s = Store(d)  # reload: enrolment must survive a restart
         try:
             auth.encode = lambda frame: frame  # frames below are already encodings
-            assert auth.identify(s, d, vec(1))["name"] == "Bob"
-            assert auth.identify(s, d, vec(5)) is None
+            assert auth.identify(s, d, vec(1))[0]["name"] == "Bob"
+            assert auth.identify(s, d, vec(5)) == []
+            auth.save_enrollment(s, d, accounts.register(s, "Bob2"), [vec(1), vec(1)])
+            assert [u["name"] for u in auth.identify(s, d, vec(1))] == ["Bob", "Bob2"]
         finally:
             auth.encode = real
 

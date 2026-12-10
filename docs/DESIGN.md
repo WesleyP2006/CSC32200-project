@@ -13,14 +13,14 @@ The SRS leaves these open or asks for something heavier than needed. Defaults be
 | Voice ID | MFCC + classifier | MFCC (librosa) + **sklearn KNN** | Smallest classifier that works with 3–5 samples per user. |
 | Picture search | "picture of a cover or figure" | **OpenCV ORB feature match** against stored covers, return every book with enough matches, best first | No extra model, no embeddings. Works for photos of covers; weak on arbitrary illustrations — accepted. |
 | RAG | "finds related text in local files" | Ollama `nomic-embed-text` + **plain-Python cosine similarity** over chunks cached in `data/rag_cache/` (keyword overlap if the embedding model is missing) | No vector DB, no numpy. A few hundred chunks search in milliseconds. |
-| Recommendations | "based on browsing and purchase history" | Top-rated books in the **categories the user bought from**; fallback = top `copies_sold` | Needs no browsing log. Appendix A has no history file; we don't add one. |
+| Recommendations | "based on browsing and purchase history" | Top-rated unbought books in the **categories the customer buys (×3) and opens most**; visitors and the SU get the most purchased and opened books | Opened books are counted in `data/views.json`. |
 | Rating weight | "greater weight to verified purchasers" | purchaser = 2, other = 1 | Any number works; pick one. |
 | Overdraft purchase | "$1 fine, negative → suspended" | Purchase is **rejected**, $1 fine is charged; if balance < 0 the account is suspended | Spec doesn't say the book is delivered; not delivering is the safe reading. |
 | Visitor Ask-the-Book | visitors "try", RC "unlimited" | Visitors get **3 questions per session** | Simplest cap that makes the distinction visible. |
 | SU finance questions | "only SU gets finance answers" | RAG docs carry a `roles` tag; retrieval drops chunks the current role can't see | One filter, satisfies SR-01/SR-03. |
 | Concurrency | "one person at a time" | No locking. Files rewritten whole with `tmp + os.replace` | Atomic write covers SR-06/SR-09. |
 
-Not built, on purpose: user browsing history, a vector database, PyQt6, any web/API layer, password login (biometrics only, as specified), multiple SU accounts.
+Not built, on purpose: a vector database, PyQt6, any web/API layer, password login (biometrics only, as specified), multiple SU accounts.
 
 **If the project ever goes web** (the spec currently forbids it): replace `gui.py` with a Flask app + HTML templates on `localhost`. `core/`, `store.py`, `data/` and the tests do not change — that is why `core` never imports tkinter.
 
@@ -79,7 +79,8 @@ Rules that keep it simple:
 - `login_voice(clip)` — same contract.
 - Face pipeline (built): `yolov8n-face` finds the face → OpenCV YuNet lines up the eyes → OpenCV SFace gives 128 numbers, compared by cosine similarity. Thresholds are constants; no retraining when a user registers.
 - Voice pipeline: `librosa.feature.mfcc` mean+std → 40-dim vector → `KNeighborsClassifier(k=1)` with distance cutoff.
-- SU is seeded by `scripts/seed.py` (enrols the admin once at setup).
+- The SU's face is enrolled once with **Set up administrator** on the login screen, shown only until that is done.
+- A face that matches several accounts gets a list of just those accounts.
 
 ### `core/catalog.py`
 - `browse(category=None, author=None, since=None)`.
@@ -96,7 +97,7 @@ Rules that keep it simple:
   2. price × 0.9 if VC.
   3. if price > balance: balance −= 1, CSV `fine`, suspend if balance < 0, raise error "insufficient funds, $1 fine".
   4. else balance −= price, stock −= 1, copies_sold += 1, CSV `purchase`.
-  5. RC with > 3 purchases **or** > $200 lifetime spend ⇒ role = VC.
+  5. RC with > 3 purchases **or** > $200 spent ⇒ role = VC. After a demotion only purchases since then count.
 - `reopen(user)` — SU only; balance > 0 ⇒ status active else error.
 
 ### `core/reviews.py`
@@ -119,7 +120,7 @@ Rules that keep it simple:
 
 ### `core/chat.py`
 - `answer(question, user)` → `(text, tag)`:
-  1. build chunks: `store_info/*.txt` (everyone; files named `finance*`/`admin*` are SU only), the **catalog** (live from books.json), a **finance report** (SU only, live from transactions.csv), and **"your account"** (balance, purchases, membership: only the logged-in RC/VC it describes).
+  1. build chunks: `store_info/*.txt` (everyone; files named `finance*`/`admin*` are SU only), the **catalog** (live from books.json), a **finance report** (SU only, live from transactions.csv), and **"your account"** (balance, purchases, membership: only the logged-in RC/VC it describes), and **"your picks"** (VC only: `catalog.recommend` for them).
   2. top 3 chunks the user may see with score ≥ threshold ⇒ prompt = chunks + question, tag `"via RAG · hours.txt"`.
   3. checked first: the single best match is a chunk this user may not see ⇒ `"Sorry, that information is only available to the store administrator."`, tag `"restricted"`. The model never sees hidden chunks (SR-03).
   4. nothing matches ⇒ question alone, tag `"via LLM · llama3.2"`; its system prompt says it cannot see store records.

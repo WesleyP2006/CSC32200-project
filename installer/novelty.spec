@@ -8,6 +8,7 @@ a = Analysis(
     ["launch.py"],
     pathex=[root],
     datas=[(os.path.join(root, "build", "data"), "data"),
+           (os.path.join(root, "novelty", "assets"), os.path.join("novelty", "assets")),
            (os.path.join(root, "novelty", "models"), os.path.join("novelty", "models"))],
 )
 exe = EXE(PYZ(a.pure), a.scripts, exclude_binaries=True, name="Novelty", console=False, icon="icon.png")

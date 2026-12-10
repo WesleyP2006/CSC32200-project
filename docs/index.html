@@ -3,62 +3,103 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Download Novelty</title>
-<meta name="description" content="Novelty is a desktop bookstore you can talk to. Download it for Mac or Windows.">
+<title>Novelty: ask a book anything</title>
+<meta name="description" content="Novelty is a bookstore app where every question gets an answer from the book. Download it for Mac or Windows.">
+<link rel="icon" href="img/icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
-  :root { color-scheme: light dark; --bg: #f3f6f4; --ink: #17231d; --soft: #4d5f55; --line: #c9d4cd; --go: #17603f; --go-ink: #fff; }
-  @media (prefers-color-scheme: dark) { :root { --bg: #111a15; --ink: #e8f0eb; --soft: #a3b5aa; --line: #2e3d34; --go: #7fd1a5; --go-ink: #0c1a12; } }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.55 system-ui, sans-serif; }
-  main { max-width: 760px; margin: 0 auto; padding: clamp(40px, 9vw, 96px) 24px 64px; }
-  h1 { font: 600 clamp(52px, 12vw, 92px)/1 Georgia, serif; letter-spacing: -.03em; margin: 0 0 16px; }
-  .lead { font-size: 21px; max-width: 34em; margin: 0 0 36px; color: var(--soft); text-wrap: balance; }
-  .get, .how { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); }
-  .get a { display: block; padding: 18px 22px; border-radius: 10px; background: var(--go); color: var(--go-ink); text-decoration: none; font-size: 19px; font-weight: 600; }
-  .get a:hover { filter: brightness(1.1); }
-  a:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
-  .get small { display: block; font-size: 14px; font-weight: 400; }
-  .how { margin-top: 52px; gap: 36px; }
-  h2 { font: 600 24px/1.2 Georgia, serif; margin: 0 0 10px; }
-  ol { padding-left: 1.2em; margin: 0; }
-  li { margin-bottom: 8px; }
-  .note { margin-top: 44px; padding-top: 24px; border-top: 1px solid var(--line); color: var(--soft); font-size: 15px; }
-  .note a { color: var(--ink); }
+  :root { color-scheme: light; }
+  body { margin: 0; background: #f4f7ff; }
+  a { color: inherit; }
+  a:hover { opacity: .88; }
+  :focus-visible { outline: 3px solid #0f1c47; outline-offset: 3px; }
+  ol:not([hidden]) { display: grid; }
+  .pill, .tab { min-height: 44px; border-radius: 999px; font: inherit; font-weight: 600; cursor: pointer; }
+  .pill { padding: 0 18px; font-size: 15px; border: 1px solid #1747E0; background: #fff; color: #1747E0; }
+  .pill[aria-pressed=true] { background: #e0e7ff; color: #1b34a8; }
+  .tab { padding: 0 24px; border: 0; background: transparent; color: #0f1c47; }
+  .tab[aria-pressed=true] { background: #fff; }
 </style>
 </head>
 <body>
-<main>
-  <h1>Novelty</h1>
-  <p class="lead">A desktop bookstore that knows your face and lets you ask its books questions.</p>
-
-  <div class="get">
-    <a href="https://github.com/WesleyP2006/CSC32200-project/releases/latest/download/Novelty.dmg">Download for Mac
-      <small>Apple Silicon, macOS 15 or newer</small></a>
-    <a href="https://github.com/WesleyP2006/CSC32200-project/releases/latest/download/NoveltySetup.exe">Download for Windows
-      <small>64-bit Intel or AMD</small></a>
+<div style="font-family: 'DM Sans', sans-serif; font-size: 17px; line-height: 1.55; color: #0f1c47; background: #f4f7ff">
+<div style="max-width: 1160px; margin: 0 auto; padding: 24px 32px 88px">
+  <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center">
+    <div style="flex-grow: 1"><svg role="img" aria-label="Novelty" viewBox="0 0 2896 720" style="display: block; width: 210px; height: auto"><g fill="#1747E0"><rect x="0" y="0" width="148" height="560" rx="18"/><rect x="478" y="0" width="148" height="560" rx="18"/></g><g fill="#FFFFFF"><rect x="32" y="448" width="84" height="16" rx="8"/><rect x="32" y="484" width="84" height="16" rx="8"/><rect x="510" y="60" width="84" height="16" rx="8"/><rect x="510" y="96" width="84" height="16" rx="8"/></g><g transform="translate(339.5 560) rotate(-20.67)"><rect x="0" y="-542.7" width="148" height="542.7" rx="18" fill="#5C9DFF"/><rect x="15" y="-492.7" width="118" height="104" rx="34" fill="#0A2A8C"/><g fill="#FFFFFF"><rect x="41" y="-464.7" width="22" height="48" rx="11"/><rect x="85" y="-464.7" width="22" height="48" rx="11"/></g></g><path transform="translate(652 560)" d="M224.3 9.6Q166.7 9.6 120.4 -17Q74.1 -43.7 47 -90.6Q20 -137.5 20 -198.4Q20 -259.5 47.2 -306.6Q74.3 -353.7 120.8 -380Q167.2 -406.4 224.8 -406.4Q282.4 -406.4 328.8 -380Q375.1 -353.7 402.1 -306.6Q429.2 -259.5 429.2 -198.4Q429.2 -137.3 402 -90.5Q374.8 -43.7 328.4 -17Q282 9.6 224.3 9.6ZM224.1 -85.1Q249.4 -85.1 269.8 -97.7Q290.1 -110.3 302.6 -135.5Q315 -160.7 315 -198.3Q315 -236.3 302.7 -261.5Q290.4 -286.8 270 -299.2Q249.7 -311.7 225.2 -311.7Q200.5 -311.7 179.8 -299.2Q159.1 -286.8 146.6 -261.5Q134.1 -236.3 134.1 -198.3Q134.1 -160.7 146.6 -135.5Q159.1 -110.3 179.5 -97.7Q200 -85.1 224.1 -85.1Z M565.2 0 438.8 -396.8H556.6L648.5 -73.2H652.8L745 -396.8H861.7L735.3 0Z M1080.6 9.6Q1019.2 9.6 972.1 -16.1Q925 -41.9 898.5 -87.9Q872 -133.9 872 -194.3Q872 -256.5 898.1 -304.1Q924.2 -351.8 971.1 -379.1Q1018.1 -406.4 1080.6 -406.4Q1140.1 -406.4 1185.5 -380.7Q1231 -354.9 1256.7 -310.6Q1282.5 -266.3 1282.5 -209.5Q1282.5 -201.5 1282.2 -191.5Q1282 -181.5 1280.7 -170.8H951.8V-238.3H1168.7Q1166.3 -274.5 1141.8 -296.2Q1117.4 -317.8 1081.1 -317.8Q1053.9 -317.8 1031.3 -305.7Q1008.6 -293.6 995.5 -268.9Q982.4 -244.1 982.4 -206V-182.6Q982.4 -152 994.6 -129.3Q1006.8 -106.5 1029.1 -94Q1051.4 -81.4 1079.6 -81.4Q1107.8 -81.4 1127 -93.9Q1146.3 -106.4 1156.5 -126.6H1270.8Q1259.3 -88.3 1232.5 -57.4Q1205.7 -26.6 1167 -8.5Q1128.3 9.6 1080.6 9.6Z M1332.4 0V-560H1444.4V0Z M1687.2 0Q1644.5 0 1612.2 -13.5Q1579.9 -27 1562 -58.2Q1544.2 -89.4 1544.2 -143.2V-306.6H1476.4V-396.8H1544.2L1556.3 -505.9H1656.3V-396.8H1760.6V-306.6H1656.2V-142.2Q1656.2 -114.5 1667.8 -103.8Q1679.4 -93.2 1707.5 -93.2H1758.8V0Z M1873.9 160 1963.7 -44.8H1942L1779.2 -396.8H1900.9L2013.6 -143.5H2016.8L2116.2 -396.8H2235.8L1992.8 160Z" fill="#1747E0"/></svg></div>
+    <a href="#install" style="padding: 10px 0; text-decoration: none; font-weight: 500">How to install</a>
   </div>
-
-  <div class="how">
-    <section>
-      <h2>Install on Mac</h2>
-      <ol>
-        <li>Open <b>Novelty.dmg</b> and drag Novelty onto Applications.</li>
-        <li>Open Novelty. If macOS blocks it, go to <b>System Settings → Privacy &amp; Security</b> and choose <b>Open Anyway</b>.</li>
-        <li>Allow the camera so you can log in with your face.</li>
-      </ol>
-    </section>
-    <section>
-      <h2>Install on Windows</h2>
-      <ol>
-        <li>Open <b>NoveltySetup.exe</b>. If Windows warns you, choose <b>More info → Run anyway</b>.</li>
-        <li>Follow the steps, then open Novelty from the Start menu.</li>
-        <li>Allow the camera so you can log in with your face.</li>
-      </ol>
-    </section>
+  <div style="display: flex; flex-wrap: wrap; gap: 56px; align-items: center; padding-top: 72px">
+    <div style="flex: 1 1 400px; min-width: 0; display: flex; flex-direction: column; gap: 24px; align-items: flex-start">
+      <h1 style="margin: 0; font-size: clamp(42px, 5.2vw, 66px); line-height: 1.06; letter-spacing: -0.035em; font-weight: 800">Ask a book anything.</h1>
+      <p style="margin: 0; font-size: 20px; color: #48557f">Novelty is a bookstore app where every question gets an answer from the book, without spoiling the ending.</p>
+      <a id="download" href="https://github.com/WesleyP2006/CSC32200-project/releases/latest/download/Novelty.dmg" style="display: inline-flex; align-items: center; gap: 12px; min-height: 60px; padding: 0 30px; border-radius: 999px; background: #1747E0; color: #fff; font-size: 19px; font-weight: 700; text-decoration: none"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v13M6 11l6 6 6-6M4 21h16"></path></svg><span id="label">Download for Mac</span></a>
+      <div style="font-size: 15px; color: #48557f"><span id="needs">Apple Silicon, macOS 15 or newer</span><br><button id="flip" type="button" style="min-height: 44px; padding: 0; border: 0; background: none; color: #1747E0; font: inherit; font-weight: 600; cursor: pointer">Get it for <span id="other">Windows</span> instead</button></div>
+    </div>
+    <div style="flex: 1 1 480px; min-width: 0; border-radius: 18px; background: #fff; border: 1px solid #d6ddec; box-shadow: 0 24px 60px rgba(20,31,60,.14); overflow: hidden">
+      <div style="display: flex; gap: 18px; padding: 24px; background: #e6ebf8; align-items: center">
+        <img src="img/dracula.jpg" width="84" alt="Dracula cover" style="width: 84px; border-radius: 4px">
+        <div><div style="font-size: 22px; font-weight: 700">Dracula</div><div style="color: #48557f">Bram Stoker</div><div style="margin-top: 8px; font-size: 15px">Read up to: <b id="chapter">Chapter 2</b></div></div>
+      </div>
+      <div style="padding: 24px; display: flex; flex-direction: column; gap: 14px">
+        <div style="font-size: 15px; font-weight: 600">Try it. How far have you read?</div>
+        <div style="display: flex; flex-wrap: wrap; gap: 8px"><button class="pill" id="early" type="button" aria-pressed="true">Chapter 2</button><button class="pill" id="late" type="button" aria-pressed="false">The whole book</button></div>
+        <div style="align-self: flex-end; max-width: 80%; padding: 12px 18px; border-radius: 18px 18px 4px 18px; background: #1747E0; color: #fff">What happens to Dracula?</div>
+        <div style="display: flex; gap: 12px; align-items: flex-end"><svg aria-hidden="true" viewBox="0 -546 148 176" style="display: block; flex: none; width: 44px; height: 52px"><rect x="0" y="-542.7" width="148" height="260" rx="18" fill="#A9CBFF"></rect><rect x="15" y="-492.7" width="118" height="104" rx="34" fill="#0A2A8C"></rect><rect x="41" y="-464.7" width="22" height="48" rx="11" fill="#fff"></rect><rect x="85" y="-464.7" width="22" height="48" rx="11" fill="#fff"></rect></svg><div id="answer" aria-live="polite" style="min-height: 84px; flex: 1 1 0; min-width: 0; padding: 12px 18px; border-radius: 18px 18px 18px 4px; background: #E8EFFF">I can only use what you have read so far. Keep reading to find out!</div></div>
+        <div style="font-size: 13px; color: #5a6580">Example answer</div>
+      </div>
+    </div>
   </div>
+</div>
+<div style="background: #fff">
+  <div style="max-width: 1160px; margin: 0 auto; padding: 80px 32px; display: flex; flex-wrap: wrap; gap: 56px; align-items: center">
+    <div style="flex: 1 1 320px; display: flex; gap: 14px; align-items: center">
+      <img src="img/pride-and-prejudice.jpg" alt="Pride and Prejudice" style="width: 30%; border-radius: 5px"><img src="img/treasure-island.jpg" alt="Treasure Island" style="width: 34%; border-radius: 5px"><img src="img/a-study-in-scarlet.jpg" alt="A Study in Scarlet" style="width: 30%; border-radius: 5px">
+    </div>
+    <div style="flex: 1 1 380px; display: flex; flex-direction: column; gap: 28px">
+      <div><h2 style="margin: 0 0 6px; font-size: 26px; letter-spacing: -0.02em">Log in with a look</h2><p style="margin: 0; color: #48557f">Your camera is your password, and your face data stays on your computer.</p></div>
+      <div><h2 style="margin: 0 0 6px; font-size: 26px; letter-spacing: -0.02em">Search with a picture</h2><p style="margin: 0; color: #48557f">Forgot the title? Use an image of the cover to find it.</p></div>
+    </div>
+  </div>
+</div>
+<div id="install" style="max-width: 1160px; margin: 0 auto; padding: 80px 32px; display: flex; flex-direction: column; gap: 32px">
+  <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: center; justify-content: space-between"><h2 style="margin: 0; font-size: 40px; line-height: 1.1; letter-spacing: -0.03em; font-weight: 800">Ready in three steps</h2><div style="display: flex; padding: 5px; border-radius: 999px; background: #dfe5f3"><button class="tab" id="mac" type="button" aria-pressed="true">Mac</button><button class="tab" id="win" type="button" aria-pressed="false">Windows</button></div></div>
+  <ol id="mac-steps" style="margin: 0; padding: 0; list-style: none; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 24px"><li style="padding: 28px; border-radius: 16px; background: #fff"><div style="font-size: 19px; font-weight: 700; margin-bottom: 6px">1. Drag it over</div>Open Novelty.dmg and drag the app onto Applications.</li><li style="padding: 28px; border-radius: 16px; background: #fff"><div style="font-size: 19px; font-weight: 700; margin-bottom: 6px">2. Say it's OK</div>If your Mac blocks it, open System Settings, then Privacy &amp; Security, and choose Open Anyway.</li><li style="padding: 28px; border-radius: 16px; background: #fff"><div style="font-size: 19px; font-weight: 700; margin-bottom: 6px">3. Turn on the camera</div>Allow the camera so you can log in with your face.</li></ol>
+<ol id="win-steps" hidden style="margin: 0; padding: 0; list-style: none; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 24px"><li style="padding: 28px; border-radius: 16px; background: #fff"><div style="font-size: 19px; font-weight: 700; margin-bottom: 6px">1. Run the installer</div>Open NoveltySetup.exe and follow the steps.</li><li style="padding: 28px; border-radius: 16px; background: #fff"><div style="font-size: 19px; font-weight: 700; margin-bottom: 6px">2. Say it's OK</div>If Windows warns you, choose More info, then Run anyway.</li><li style="padding: 28px; border-radius: 16px; background: #fff"><div style="font-size: 19px; font-weight: 700; margin-bottom: 6px">3. Turn on the camera</div>Open Novelty from the Start menu and allow the camera.</li></ol>
 
-  <p class="note">The warnings appear because this is a student project without a paid developer certificate. Your account and face data stay on your computer.
-    To use the chatbot, press <b>Set up chat</b> on the Chat screen. It downloads the free <a href="https://ollama.com/download">Ollama</a> app and its models: about 2.5 GB on Mac or 4.3 GB on Windows.</p>
-</main>
+  <p style="margin: 0; max-width: 46em; font-size: 15px; color: #48557f">Why the warning? Novelty is a student project without a paid developer certificate. Chat is optional: press Set up chat in the app to download the free AI it uses (2.5 GB on Mac, 4.3 GB on Windows).</p>
+  <div style="font-size: 15px; color: #48557f">Made by team WHJJN for CSC 32200</div>
+</div>
+</div>
+<script>
+  const $ = id => document.getElementById(id);
+  let mac;
+  function system(isMac) {
+    mac = isMac;
+    $('download').href = 'https://github.com/WesleyP2006/CSC32200-project/releases/latest/download/' + (mac ? 'Novelty.dmg' : 'NoveltySetup.exe');
+    $('label').textContent = mac ? 'Download for Mac' : 'Download for Windows';
+    $('other').textContent = mac ? 'Windows' : 'Mac';
+    $('needs').textContent = mac ? 'Apple Silicon, macOS 15 or newer' : '64-bit Intel or AMD';
+    $('mac').setAttribute('aria-pressed', mac);
+    $('win').setAttribute('aria-pressed', !mac);
+    $('mac-steps').hidden = !mac;
+    $('win-steps').hidden = mac;
+  }
+  function read(all) {
+    $('early').setAttribute('aria-pressed', !all);
+    $('late').setAttribute('aria-pressed', all);
+    $('chapter').textContent = all ? 'The whole book' : 'Chapter 2';
+    $('answer').textContent = all
+      ? 'He is chased back to Transylvania, where Jonathan and Quincey destroy him just before sunset.'
+      : 'I can only use what you have read so far. Keep reading to find out!';
+  }
+  $('flip').onclick = () => system(!mac);
+  $('mac').onclick = () => system(true);
+  $('win').onclick = () => system(false);
+  $('early').onclick = () => read(false);
+  $('late').onclick = () => read(true);
+  system(!/Windows/.test(navigator.userAgent));
+</script>
 </body>
 </html>

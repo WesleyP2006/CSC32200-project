@@ -13,13 +13,14 @@ What the chatbot can draw on, and who may see it:
   the catalog                everyone (built live from books.json and ratings.json)
   the finance report         SU only (built live from transactions.csv, users.json and books.json)
   "your account"             only the logged in RC/VC it describes
+  "your picks"               VC only: books recommended for them
 """
 import os
 import re
 from collections import defaultdict
 
 from ..errors import NoveltyError, Unavailable
-from . import accounts, llm, rag
+from . import accounts, catalog, llm, rag
 from .reviews import weighted_avg
 
 TOP_K = 3                              # store chunks given to the model per question
@@ -28,6 +29,9 @@ ABOUT_ME = {"i", "me", "my", "mine", "myself", "im", "ive"}
 # "me" alone is not enough: "tell me the capital of France" must go to the LLM
 ABOUT_ACCOUNT = set(rag.terms("account balance money wallet deposit bought buy purchase spent paid order vip member "
                               "membership discount warning status suspended fined role"))
+# a VIP asking what to read; in anyone else's chat this is an ordinary question
+ASKS_FOR_PICKS = re.compile(r"\b(recommend|suggest)\w*\b.*\b(books?|read|novels?|titles?)\b"
+                            r"|\bshould i (read|buy)\b|\bread next\b|\b(books?|picks) for me\b")
 
 RAG_SYSTEM = ("You are the assistant of Novelty, a small bookstore desktop app. Answer the question using only "
               "the store information below. Keep it short: one to four sentences. If the information does not "
@@ -48,12 +52,15 @@ def answer(store, question, user):
     limit = rag.THRESHOLD[method]
     words = set(re.findall(r"[a-z]+", question.lower().replace("'", "")))
     about_me = bool(ABOUT_ME & words and ABOUT_ACCOUNT & set(rag.terms(question)))
-    if not about_me and scored and scored[0][0] >= limit and not can_see(user, scored[0][1]):
+    mine = "your account" if about_me else None
+    if user and user["role"] == "VC" and ASKS_FOR_PICKS.search(question.lower()):
+        mine = "your picks"
+    if not mine and scored and scored[0][0] >= limit and not can_see(user, scored[0][1]):
         return RESTRICTED, "restricted"  # refused before the model ever sees the hidden text
     hits = [c for s, c in scored if s >= limit and can_see(user, c)][:TOP_K]
-    if about_me:
-        mine = [c for _, c in scored if c["owner"] is not None and can_see(user, c)]
-        hits = mine + [c for c in hits if c not in mine]
+    if mine:
+        own = [c for _, c in scored if c["source"] == mine and can_see(user, c)]
+        hits = own + [c for c in hits if c not in own]
     if not hits:
         return llm.chat(LLM_SYSTEM, question), f"via LLM · {llm.CHAT_MODEL}"
 
@@ -161,18 +168,27 @@ def account_chunks(store, user):
     """The logged-in customer's own account, one short chunk per topic; nobody else's is ever built."""
     count, spent = accounts.vip_progress(store, user)
     titles = {b["book_id"]: b["title"] for b in store.books}
-    bought = [titles.get(t["book_id"], t["book_id"]) for t in store.transactions(user["user_id"])
-              if t["type"] == "purchase"]
+    purchases = accounts.purchases(store, user)
+    bought = [titles.get(t["book_id"], t["book_id"]) for t in purchases]
+    total = sum(float(t["amount"]) for t in purchases)
     name = user["name"]
     texts = [
         f"Your balance: {name}, your account balance is ${user['balance']:.2f}. Your account is "
         f"{user['status']} and has {user['warnings']} warning(s).",
-        f"Your purchases: {name}, you have bought {count} book(s) for ${spent:.2f} in total: {', '.join(bought)}."
+        f"Your purchases: {name}, you have bought {len(bought)} book(s) for ${total:.2f} in total: {', '.join(bought)}."
         if bought else f"Your purchases: {name}, you have not bought any books yet.",
-        f"Your membership: {name}, you are a VIP customer, so you get 10% off every book."
+        f"Your membership: {name}, you are a VIP customer, so you get 10% off every book and personal book "
+        f"picks in this chat."
         if user["role"] == "VC" else
         f"Your membership: {name}, you are a registered customer. You become a VIP customer (10% off every "
         f"book) after more than {accounts.VIP_MIN_PURCHASES} purchases or more than "
         f"${accounts.VIP_MIN_SPENT:.0f} spent. So far: {count} purchase(s), ${spent:.2f} spent.",
     ]
-    return [_chunk("your account", t, roles=(user["role"],), owner=user["user_id"]) for t in texts]
+    chunks = [_chunk("your account", t, roles=(user["role"],), owner=user["user_id"]) for t in texts]
+    if user["role"] == "VC":
+        picks = "; ".join(f'"{b["title"]}" by {b["author"]}, {b["category"]}, ${accounts.checkout_price(user, b):.2f} '
+                          f'with your VIP discount' + ("" if b["stock"] else " (out of stock)")
+                          for b in catalog.recommend(store, user))
+        chunks.append(_chunk("your picks", f"Books picked for {name}, based on what {name} has bought and browsed: "
+                                           f"{picks}.", roles=("VC",), owner=user["user_id"]))
+    return chunks

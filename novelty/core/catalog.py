@@ -2,6 +2,7 @@
 from datetime import date
 
 from ..errors import NoveltyError
+from .accounts import purchases
 from .reviews import weighted_avg
 
 
@@ -12,15 +13,30 @@ def browse(store, category="", author="", since=""):
             and (not since or b["date_added"] >= since)]
 
 
+def record_view(store, user, book):
+    seen = store.views.setdefault(user["user_id"] if user else "visitor", {})
+    seen[book["book_id"]] = seen.get(book["book_id"], 0) + 1
+    store.save("views")
+
+
 def recommend(store, user):
-    popular = sorted(store.books, key=lambda b: -b.get("copies_sold", 0))
-    if user and user["role"] in ("RC", "VC"):
-        bought = {t["book_id"] for t in store.transactions(user["user_id"]) if t["type"] == "purchase"}
-        cats = {b["category"] for b in store.books if b["book_id"] in bought}
-        picks = [b for b in store.books if b["category"] in cats and b["book_id"] not in bought]
-        picks.sort(key=lambda b: -(weighted_avg(store, b["book_id"])[0] or 0))
-        return (picks + [b for b in popular if b not in picks])[:3]
-    return popular[:3]
+    """The top 3. Customers: from the categories they buy (counts 3 times) and browse most. Others: the most
+    purchased and browsed books."""
+    def popularity(b):
+        return b.get("copies_sold", 0) + sum(seen.get(b["book_id"], 0) for seen in store.views.values())
+
+    popular = sorted(store.books, key=popularity, reverse=True)
+    if not user or user["role"] not in ("RC", "VC"):
+        return popular[:3]
+    bought = [t["book_id"] for t in purchases(store, user)]
+    opened = store.views.get(user["user_id"], {})
+    interest = {}
+    for b in store.books:
+        points = 3 * bought.count(b["book_id"]) + opened.get(b["book_id"], 0)
+        interest[b["category"]] = interest.get(b["category"], 0) + points
+    picks = [b for b in store.books if interest[b["category"]] and b["book_id"] not in bought]
+    picks.sort(key=lambda b: (interest[b["category"]], weighted_avg(store, b["book_id"])[0] or 0), reverse=True)
+    return (picks + [b for b in popular if b not in picks])[:3]
 
 
 def order_lists(store):

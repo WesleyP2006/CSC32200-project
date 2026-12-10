@@ -48,11 +48,15 @@ def checkout_price(user, book):
     return round(float(book["price"]) * multiplier, 2)
 
 
+def purchases(store, user):
+    return [t for t in store.transactions(user["user_id"]) if t["type"] == "purchase"]
+
+
 def vip_progress(store, user):
-    """Return (purchase_count, total_spent) for an RC/VC user."""
+    """(purchases, dollars spent) that count toward VIP: only those since the last demotion, if there was one."""
     if not user or not user.get("user_id"):
         return 0, 0.0
-    bought = [t for t in store.transactions(user["user_id"]) if t["type"] == "purchase"]
+    bought = purchases(store, user)[user.get("vip_from", 0):]
     return len(bought), round(sum(float(t["amount"]) for t in bought), 2)
 
 
