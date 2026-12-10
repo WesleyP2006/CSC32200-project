@@ -10,7 +10,7 @@ import os
 
 from ..errors import NoveltyError
 
-MATCH = 0.45      # cosine similarity needed, higher = stricter. OpenCV suggests 0.363; a login should be stricter
+MATCH = 0.55      # cosine similarity needed. In our tests the same person scored 0.56+, two different people up to 0.50
 MIN_SAMPLES = 2   # usable photos needed to enrol
 FACE_CONFIDENCE = 0.5   # how sure YOLO must be that something is a face
 MODELS = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "models"))  # YOLO: lindevs/yolov8-face; the rest: OpenCV model zoo
@@ -110,9 +110,8 @@ def has_face(data_dir, user):
     return bool(user.get("face_ref")) and os.path.isfile(os.path.join(data_dir, user["face_ref"]))
 
 
-def identify(store, data_dir, frame_rgb, match=MATCH):
-    """Return every user whose face matches the frame, best match first: one person may have several accounts."""
-    probe = encode(frame_rgb)
+def _matches(store, data_dir, probes):
+    """Every user whose face matches one of the probes, best match first."""
     import numpy as np
     found = []
     for u in store.users:
@@ -120,7 +119,20 @@ def identify(store, data_dir, frame_rgb, match=MATCH):
             continue
         with open(os.path.join(data_dir, u["face_ref"])) as fh:
             known = np.array(json.load(fh))
-        score = float((known @ np.array(probe)).max())
-        if score >= match:
+        score = float((known @ np.array(probes).T).max())
+        if score >= MATCH:
             found.append((score, u))
     return [u for _, u in sorted(found, key=lambda f: -f[0])]
+
+
+def identify(store, data_dir, frame_rgb):
+    """Return the customer whose face matches best, and the administrator if it matches too: at most two users."""
+    users = _matches(store, data_dir, [encode(frame_rgb)])
+    best = {u["role"] == "SU": u for u in reversed(users)}
+    return [u for u in users if u in best.values()]
+
+
+def check_new_face(store, data_dir, encodings):
+    """One customer account per face. The administrator may have one too."""
+    if any(u["role"] != "SU" for u in _matches(store, data_dir, encodings)):
+        raise NoveltyError("This face already has an account. Log in instead.")

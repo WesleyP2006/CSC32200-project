@@ -175,6 +175,8 @@ def register_screen(app, admin=None):
     def finish(frames):
         try:
             encodings = auth.encode_frames(frames)           # check the face BEFORE creating the account
+            if not admin:
+                auth.check_new_face(app.store, DATA_DIR, encodings)
             user = admin or accounts.register(app.store, name.get())
             auth.save_enrollment(app.store, DATA_DIR, user, encodings)
         except NoveltyError as e:
