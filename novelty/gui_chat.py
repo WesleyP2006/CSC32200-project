@@ -6,9 +6,9 @@ main thread checks every 150 ms with after().
 """
 import queue
 import threading
-import tkinter as tk
 from tkinter import ttk
 
+from . import ui
 from .core import askbook, chat, chat_setup
 from .errors import NoveltyError
 
@@ -51,13 +51,10 @@ _setup = {"running": False, "text": "", "fraction": None}  # the one chat setup;
 
 def setup_bar(app, parent):
     """A "Set up chat" button with progress. Shows nothing when chat already works."""
-    bar = ttk.Frame(parent)
-    bar.pack(fill="x")
+    bar = ui.put(ui.frame(parent), 0)
 
-    def say(text, **kw):
-        label = ttk.Label(bar, text=text, wraplength=640, justify="left", **kw)
-        label.pack(anchor="w")
-        return label
+    def say(words, color=ui.SOFT):
+        return ui.put(ui.text(bar, words, color=color))
 
     def check():
         in_background(app, chat_setup.status, (), show)
@@ -70,12 +67,13 @@ def setup_bar(app, parent):
         if error or status["ready"]:
             return
         if status["problem"]:
-            return say(status["problem"], foreground="firebrick")
+            return say(status["problem"], ui.RED)
         size = f'It downloads about {status["models_gb"]:.1f} GB' + ("." if status["installed"] else ", plus the free Ollama app.")
         if status["warning"]:
-            say(status["warning"], foreground="firebrick")
-        say(f"Chat is not set up on this computer yet. {size}", style="Sub.TLabel")
-        ttk.Button(bar, text="Set up chat", command=start).pack(anchor="w", pady=(2, 8))
+            say(status["warning"], ui.RED)
+        say(f"Chat is not set up on this computer yet. {size}")
+        ui.put(ui.Button(bar, "Set up chat", start), fill="none", anchor="w")
+        ui.put(ui.frame(bar, height=6))
 
     def start():
         if not _setup["running"]:
@@ -88,7 +86,7 @@ def setup_bar(app, parent):
         for w in bar.winfo_children():
             w.destroy()
         label = say("")
-        meter = ttk.Progressbar(bar, maximum=1.0, length=400)
+        meter = ttk.Progressbar(bar, maximum=1.0, length=240)
 
         def tick():
             if not bar.winfo_exists():
@@ -101,7 +99,7 @@ def setup_bar(app, parent):
                 return app.after(300, tick)
             meter.destroy()
             if _setup["text"]:
-                label.configure(text=_setup["text"], foreground="firebrick")
+                label.configure(text=_setup["text"], fg=ui.RED)
                 check()  # shows the button again
             else:
                 label.configure(text="Chat is ready.")
@@ -120,66 +118,51 @@ def chat_screen(app):
     app.heading("Chat with Novelty", {
         "VS": "Ask about the store, our books, or anything else.",
         "SU": "Ask about the store, the books, sales and finances, or anything else.",
-    }.get(role, "Ask about the store, our books, your account, or anything else."))
+    }.get(role, "Ask about the store, our books, your account, or anything else"))
 
-    setup_bar(app, app.body)
-    frame = ttk.Frame(app.body)
-    frame.pack(fill="both", expand=True)
-    log = tk.Text(frame, wrap="word", height=16, padx=10, pady=8, relief="flat", borderwidth=0,
-                  highlightthickness=1, highlightbackground="gray75", cursor="arrow",
-                  font="TkDefaultFont")  # same font as the rest of the app (Text defaults to a typewriter font)
-    bar = ttk.Scrollbar(frame, orient="vertical", command=log.yview)
-    log.configure(yscrollcommand=bar.set)
-    bar.pack(side="right", fill="y")
-    log.pack(side="left", fill="both", expand=True)
-    log.tag_configure("you", font=("TkDefaultFont", 11, "bold"), spacing1=12)
-    log.tag_configure("bot", spacing1=4)
-    log.tag_configure("source", foreground="gray45", font=("TkDefaultFont", 9, "italic"), spacing3=4)
-    log.tag_configure("error", foreground="firebrick", spacing1=4)
+    main, side = ui.columns(app.body)
+    setup_bar(app, main)
+    log = ui.put(ui.frame(main), 0)
+    row = ui.put(ui.frame(main), 20)
+    question = ui.Field(row, "Your question", "Type a question")
+    question.pack(side="left", fill="x", expand=True, padx=(0, 12))
+    send = ui.Button(row, "Send", lambda: ask())
+    send.pack(side="left", anchor="s")
 
-    row = ttk.Frame(app.body)
-    row.pack(fill="x", pady=(8, 0))
-    question = tk.StringVar()
-    entry = ttk.Entry(row, textvariable=question)
-    entry.pack(side="left", fill="x", expand=True, padx=(0, 6))
-    send = ttk.Button(row, text="Send", command=lambda: ask())
-    send.pack(side="left")
-    ttk.Label(app.body, text='"via RAG" = answered from the store\'s own files and records.   '
-                             '"via LLM" = answered by the AI model on its own.', style="Sub.TLabel").pack(anchor="w")
-
-    examples = {"VS": "“When is the help desk open?”  “Who wrote Dracula?”  “How do I become a VIP?”",
-                "SU": "“How much revenue have we made?”  “Which books are low on stock?”  "
-                      "“When is the help desk open?”"}
+    box = ui.panel(side)
+    ui.put(ui.h2(box, "Try asking"))
+    for example in {"VS": ("When is the help desk open?", "Who wrote Dracula?", "How do I become a VIP?"),
+                    "SU": ("How much have we sold?", "What is low on stock?", "When is the help desk open?"),
+                    "VC": ("What should I read next?", "What is my balance?", "Who wrote Dracula?"),
+                    }.get(role, ("What is my balance?", "Who wrote Dracula?", "How do I become a VIP?")):
+        ui.put(ui.Button(box, example, lambda q=example: ask(q), "line"))
+    ui.put(ui.rich(box, ("via RAG", " means the answer came from the store. ", "via LLM",
+                         " means the AI answered on its own.")))
 
     def render():
-        log.configure(state="normal")
-        log.delete("1.0", "end")
+        for w in log.winfo_children():
+            w.destroy()
         if not s["chat"]:
-            log.insert("end", "Try asking: " + examples.get(
-                role, "“What is my balance?”  “Who wrote Dracula?”  “How do I become a VIP?”") + "\n", "source")
-        for kind, text, source in s["chat"]:
-            if kind == "you":
-                log.insert("end", f"You: {text}\n", "you")
-            elif kind == "bot":
-                log.insert("end", text + "\n", "bot")
-                log.insert("end", f"[{source}]\n", "source")
-            else:
-                log.insert("end", text + "\n", "error")
+            ui.put(ui.bubble(log, "Hi! What would you like to know?"))
+        for kind, words, source in s["chat"]:
+            ui.put(ui.bubble(log, words, kind == "you", source, kind == "error"), 12)
         if s["busy"]:
-            log.insert("end", "Novelty is thinking…\n", "source")
-        log.configure(state="disabled")
-        log.see("end")
-        send.state(["disabled"] if s["busy"] else ["!disabled"])
+            ui.put(ui.bubble(log, "Thinking…"), 12)
+        send.enable(not s["busy"])
+        if len(s["chat"]) > 1:
+            app.update_idletasks()
+            app.canvas.yview_moveto(1)
 
     def refresh():
         if log.winfo_exists():  # the person may have moved to another screen meanwhile
             render()
 
-    def ask(*_):
-        text = question.get().strip()
+    def ask(words=None):
+        text = words or question.get().strip()
         if not text or s["busy"]:
             return
-        question.set("")
+        if not words:
+            question.var.set("")
         s["chat"].append(("you", text, ""))
         s["busy"] = True
 
@@ -193,17 +176,15 @@ def chat_screen(app):
         render()
 
     s["refresh"] = refresh
-    app.bind("<Return>", ask)
-    entry.focus_set()
+    app.bind("<Return>", lambda e: ask())
+    question.entry.focus_set()
     render()
 
 
-def ask_book_box(app, parent, book):
-    box = ttk.LabelFrame(parent, text="Ask-the-Book", padding=8)
-    box.pack(fill="x", pady=(8, 0))
+def ask_book_box(app, box, book):
+    ui.put(ui.h2(box, "Ask the book"))
     if not askbook.has_text(app.store, book):  # UC-11: tell the user the text is missing
-        ttk.Label(box, text="The full text of this book is not available yet, so it can't answer questions.",
-                  style="Sub.TLabel").pack(anchor="w")
+        ui.put(ui.text(box, "The full text of this book is not available yet, so it can't answer questions.", color=ui.SOFT))
         return
     setup_bar(app, box)
     s = session(app)
@@ -211,58 +192,58 @@ def ask_book_box(app, parent, book):
     names = askbook.chapter_names(app.store, book)
     pick = None
     if names:
-        ttk.Label(box, text="Spoiler guard: I've read up to").pack(anchor="w")
-        pick = ttk.Combobox(box, values=["the whole book (spoiler guard off)"] + names, state="readonly", width=40)
-        pick.pack(anchor="w", pady=(0, 6))
+        choices = ["The whole book"] + [f"{i}. {n}" if names.count(n) > 1 else n for i, n in enumerate(names, 1)]
+        pick = ui.put(ui.Field(box, "I've read up to", choices=choices, changed=lambda: askbook.set_reading_progress(
+            app.store, app.user, s, book, pick.index())))
         saved = askbook.reading_progress(app.user, s, book)
-        pick.current(saved if saved and saved <= len(names) else 0)
-        pick.bind("<<ComboboxSelected>>",
-                  lambda _: askbook.set_reading_progress(app.store, app.user, s, book, pick.current()))
+        pick.var.set(choices[saved if saved and saved <= len(names) else 0])
 
-    row = ttk.Frame(box)
-    row.pack(fill="x")
-    question = tk.StringVar()
-    entry = ttk.Entry(row, textvariable=question)
-    entry.pack(side="left", fill="x", expand=True, padx=(0, 6))
-    button = ttk.Button(row, text="Ask the book", command=lambda: ask())
-    button.pack(side="left")
-    out = ttk.Label(box, text="", wraplength=640, justify="left")
-    out.pack(anchor="w", pady=(6, 0))
-    source = ttk.Label(box, text="", style="Sub.TLabel", wraplength=640, justify="left")
-    source.pack(anchor="w")
-    note = ttk.Label(box, text="", style="Sub.TLabel", wraplength=640)
-    note.pack(anchor="w")
+    log = ui.frame(box)
+    question = ui.put(ui.Field(box, "Your question", f"Ask about {book['title']}"))
+    button = ui.put(ui.Button(box, "Ask the book", lambda: ask()))
+    note = ui.put(ui.text(box, "", 15, color=ui.SOFT))
 
     def limit_note():
         left = askbook.questions_left(app.user, s)
         if left is None:
-            return 'Ask anything about this book, e.g. "Who is the main character?"'
-        if left == 0:
-            button.state(["disabled"])
-            return "You have used your 3 free questions. Register or log in to ask as many as you like."
-        return f"Visitors can try {askbook.VISITOR_LIMIT} questions: {left} left. Log in to ask as many as you like."
+            note.pack_forget()
+        elif left == 0:
+            button.enable(False)
+            note.configure(text="You have used your 3 free questions. Register or log in to ask as many as you like.")
+        else:
+            note.configure(text=f"Visitors can ask {askbook.VISITOR_LIMIT} questions: {left} left.")
 
-    def ask(*_):
+    def show(*bubbles):
+        for w in log.winfo_children():
+            w.destroy()
+        log.pack(fill="x", pady=(14, 0), before=question)
+        for b in bubbles:
+            ui.put(ui.bubble(log, *b))
+
+    def ask():
         text = question.get().strip()
-        if not text or button.instate(["disabled"]):
+        if not text or not button.enabled:
             return
-        button.state(["disabled"])
-        out.configure(text=f"Q: {text}\nReading the book… (the first question about a book takes longer)")
-        source.configure(text="")
-        note.configure(text="")
-        read_up_to = pick.current() if pick else None
+        button.enable(False)
+        question.var.set("")
+        show((text, True), ("Reading the book… The first question takes longer.",))
+        read_up_to = pick.index() if pick else None
 
         def done(result, error):
-            if not out.winfo_exists():
+            if not log.winfo_exists():
                 return
-            button.state(["!disabled"])
-            out.configure(text=f"Q: {text}\n" + (f"A: {result[0]}" if result else error))
-            if result and result[2]:
-                where, sentence = result[2]
-                source.configure(text="Closest passage" + (f", {where}" if where else "") + f": “{sentence}”")
-            note.configure(text=(f"[{result[1]}]   " if result else "") + limit_note())
+            button.enable()
+            if result:
+                source = result[1]
+                if result[2]:
+                    where, sentence = result[2]
+                    source += "\nClosest passage" + (f", {where}" if where else "") + f": “{sentence}”"
+                show((text, True), (result[0], False, source))
+            else:
+                show((text, True), (error, False, "", True))
+            limit_note()
 
         in_background(app, askbook.answer, (app.store, book, text, app.user, s, read_up_to), done)
 
-    entry.bind("<Return>", ask)
-    note.configure(text=limit_note())
+    question.entry.bind("<Return>", lambda e: ask())
+    limit_note()

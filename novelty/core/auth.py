@@ -99,19 +99,21 @@ def enroll(store, data_dir, user, frames):
     save_enrollment(store, data_dir, user, encode_frames(frames))
 
 
+def has_face(data_dir, user):
+    return bool(user.get("face_ref")) and os.path.isfile(os.path.join(data_dir, user["face_ref"]))
+
+
 def identify(store, data_dir, frame_rgb, match=MATCH):
-    """Return the user dict whose face matches the frame, or None."""
+    """Return every user whose face matches the frame, best match first: one person may have several accounts."""
     probe = encode(frame_rgb)
     import numpy as np
-    best, best_score = None, match
+    found = []
     for u in store.users:
-        ref = u.get("face_ref")
-        path = os.path.join(data_dir, ref) if ref else ""
-        if not path or not os.path.isfile(path):
+        if not has_face(data_dir, u):
             continue
-        with open(path) as fh:
+        with open(os.path.join(data_dir, u["face_ref"])) as fh:
             known = np.array(json.load(fh))
         score = float((known @ np.array(probe)).max())
-        if score >= best_score:
-            best, best_score = u, score
-    return best
+        if score >= match:
+            found.append((score, u))
+    return [u for _, u in sorted(found, key=lambda f: -f[0])]

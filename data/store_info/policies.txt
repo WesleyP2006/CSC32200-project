@@ -12,7 +12,7 @@ If you try to buy a book that costs more than your balance, the purchase is refu
 
 VIP customers
 
-A registered customer becomes a VIP customer after more than 3 purchases or after spending more than $200. VIP customers get 10% off every book.
+A registered customer becomes a VIP customer after more than 3 purchases or after spending more than $200. VIP customers get 10% off every book, and the chat suggests books picked for them.
 
 Reviews and comments
 

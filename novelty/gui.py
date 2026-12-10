@@ -1,22 +1,23 @@
-"""Tkinter GUI with themed (ttk) widgets: nav on the left, one screen at a time on the right.
+"""Tkinter GUI: the menu on the left, one screen at a time on the right. The pieces are in ui.py.
 
 Run from the repo root:  python3 -m novelty.gui
 """
 import math
 import os
+from datetime import datetime
 
 os.environ.setdefault("TK_SILENCE_DEPRECATION", "1")  # macOS system Tk prints a harmless warning otherwise
 
 import tkinter as tk  # noqa: E402
 from tkinter import messagebox, ttk  # noqa: E402
 
-from . import gui_biometric, gui_chat, gui_search  # noqa: E402
+from . import gui_biometric, gui_chat, gui_search, ui  # noqa: E402
 from .core import accounts, catalog, reviews, search  # noqa: E402
 from .errors import NoveltyError  # noqa: E402
 from .paths import DATA_DIR  # noqa: E402
 from .store import Store  # noqa: E402
 
-NUMERIC = {"Price", "Amount", "Stock", "Rating", "Balance", "Warnings"}
+ROLE_NAMES = {"RC": "Customer", "VC": "VIP", "SU": "Admin"}
 
 
 def _num(text, cast):
@@ -29,37 +30,53 @@ def _num(text, cast):
 
 class App(tk.Tk):
     def __init__(self, store):
+        ui.load_fonts()
         super().__init__()
-        self.title("Novelty Bookstore")
-        self.geometry("980x660")
+        self.title("Novelty")
+        self.light_mode()
+        self.geometry(f"{min(1280, self.winfo_screenwidth() - 40)}x{min(800, self.winfo_screenheight() - 120)}")
         self.minsize(820, 540)
-        style = ttk.Style(self)
-        style.configure("Heading.TLabel", font=("TkDefaultFont", 17, "bold"))
-        style.configure("Section.TLabel", font=("TkDefaultFont", 13, "bold"))
-        style.configure("Big.TLabel", font=("TkDefaultFont", 14, "bold"))
-        style.configure("Sub.TLabel", foreground="gray40")
+        self.configure(bg=ui.BG)
+        self.iconphoto(True, tk.PhotoImage(file=os.path.join(ui.ASSETS, "icon.png")))
         self.store = store
         self.user = None  # None = visitor
-        self.current = self.prev = None
+        self.current = None
         self.admin_tab = 0
         self.ai_session = None  # chat history and Ask-the-Book count, see gui_chat.session
-        self.nav = ttk.Frame(self, padding=12)
+        self.nav = tk.Frame(self, bg=ui.WHITE, width=223)
         self.nav.pack(side="left", fill="y")
-        ttk.Separator(self, orient="vertical").pack(side="left", fill="y")
+        self.nav.pack_propagate(False)
+        tk.Frame(self, bg=ui.EDGE, width=1).pack(side="left", fill="y")
         self._scrolling_body()
         self.show(self.home)
 
     # ---- plumbing ----
+    def light_mode(self):
+        """Keep scroll bars and menus light on a Mac in dark mode, like the rest of the app."""
+        for command in (("wm", "attributes", ".", "-appearance", "aqua"),
+                        ("::tk::unsupported::MacWindowStyle", "appearance", ".", "aqua")):
+            try:
+                return self.tk.call(*command)
+            except tk.TclError:
+                pass
+
     def _scrolling_body(self):
-        self.canvas = tk.Canvas(self, highlightthickness=0, yscrollincrement=1)  # 1 unit = 1 pixel
+        self.canvas = tk.Canvas(self, bg=ui.BG, highlightthickness=0, yscrollincrement=1)  # 1 unit = 1 pixel
         bar = ttk.Scrollbar(self, command=self.canvas.yview)
-        self.canvas.configure(yscrollcommand=bar.set)
-        bar.pack(side="right", fill="y")
         self.canvas.pack(side="left", fill="both", expand=True)
-        page = self.page = ttk.Frame(self.canvas)
+        page = self.page = tk.Frame(self.canvas, bg=ui.BG)
         window = self.canvas.create_window(0, 0, anchor="nw", window=page)
         page.columnconfigure(0, weight=1)
-        self.body = ttk.Frame(page, padding=16)
+        self.body = tk.Frame(page, bg=ui.BG, padx=40, pady=32)
+
+        def moved(first, last):
+            bar.set(first, last)
+            if float(first) <= 0 and float(last) >= 1:
+                bar.place_forget()
+            else:
+                bar.place(relx=1, anchor="ne", relheight=1)
+
+        self.canvas.configure(yscrollcommand=moved)
         self.body.grid(row=0, column=0, sticky="nsew")
 
         def resized(event):
@@ -71,8 +88,7 @@ class App(tk.Tk):
 
         def scroll(event, pixels):
             w = event.widget
-            if not isinstance(w, str) and w.winfo_toplevel() is self and w.winfo_class() not in (
-                    "Treeview", "Text", "Listbox"):
+            if not isinstance(w, str) and w.winfo_toplevel() is self:
                 self.canvas.yview_scroll(int(pixels), "units")
 
         def wheel(event):  # one notch is 120, but 1 on a Mac with Tk 8
@@ -91,25 +107,19 @@ class App(tk.Tk):
 
         self.bind_all("<MouseWheel>", wheel)
         self.bind_all("<FocusIn>", reveal)
-        events = ["<MouseWheel>"]
         if tk.TkVersion >= 9:
             self.bind_all("<TouchpadScroll>", touchpad)
-            events.append("<TouchpadScroll>")
-        for e in events:  # scrolling past a drop-down must not change what is picked
-            self.unbind_class("TCombobox", e)
 
     def role(self):
         return self.user["role"] if self.user else "VS"
 
     def show(self, screen, *args):
-        if self.current and self.current[0] is not screen:
-            self.prev = self.current
         self.current = (screen, args)
         self.unbind("<Return>")
         for w in self.nav.winfo_children() + self.body.winfo_children():
             w.destroy()
-        ttk.Label(self.nav, text="Novelty", style="Heading.TLabel").pack(pady=(0, 14))
-        items = [("Home", self.home), ("Browse & search", self.browse), ("Chat", self.chat)]
+        tk.Label(self.nav, image=ui.asset("logo.png", 160, 40), bg=ui.WHITE, bd=0).pack(anchor="w", padx=32, pady=(28, 27))
+        items = [("Home", self.home), ("Browse", self.browse), ("Chat", self.chat)]
         if self.user is None:
             items += [("Register", self.register), ("Log in", self.login)]
         if self.role() in ("RC", "VC"):
@@ -118,15 +128,13 @@ class App(tk.Tk):
             items.append(("Administration", self.admin))
         if self.user:
             items.append(("Log out", self.logout))
-        for text, fn in items:
-            ttk.Button(self.nav, text=text, width=16, command=lambda f=fn: self.show(f)).pack(pady=3)
-        if self.user is None:
-            who = "Browsing as a visitor"
-        else:
-            who = f'{self.user["name"]} · {self.user["role"]}'
-            if self.role() != "SU":
-                who += f'\nBalance ${self.user["balance"]:.2f}'
-        ttk.Label(self.nav, text=who, style="Sub.TLabel", justify="center").pack(side="bottom")
+        inside = {self.book: self.browse, self.login_list: self.login, self.admin_setup: self.login}.get(screen, screen)
+        for label, fn in items:
+            ui.Button(self.nav, label, lambda f=fn: self.show(f), "nav", fn == inside).pack(fill="x", padx=18, pady=(0, 4))
+        who = "Visitor"
+        if self.user:
+            who = self.user["name"] + (f' · ${self.user["balance"]:.2f}' if self.role() != "SU" else "")
+        ui.text(self.nav, who, color=ui.SOFT, wrap=False).pack(side="bottom", anchor="w", padx=32, pady=(0, 42))
         screen(*args)
         self.canvas.yview_moveto(0)
 
@@ -149,132 +157,136 @@ class App(tk.Tk):
             messagebox.showinfo("Novelty", ok)
         self.show(*then)
 
-    def heading(self, text, sub=None):
-        ttk.Label(self.body, text=text, style="Heading.TLabel").pack(anchor="w")
-        ttk.Label(self.body, text=sub or "", style="Sub.TLabel").pack(anchor="w", pady=(0, 10))
+    def heading(self, words, sub=None):
+        ui.text(self.body, words, 38, "Title", pady=2).pack(fill="x")
+        if sub:
+            ui.text(self.body, sub, 18, color=ui.SOFT).pack(fill="x", pady=(4, 0))
+        ui.frame(self.body, height=26 if sub else 24).pack()
 
-    def form(self, parent, fields):
-        """fields: [(caption, default text or list of choices)]. Returns {caption: StringVar}."""
-        grid = ttk.Frame(parent)
-        grid.pack(fill="x", pady=4)
-        out = {}
-        for i, (caption, default) in enumerate(fields):
-            ttk.Label(grid, text=caption).grid(row=i, column=0, sticky="w", padx=(0, 8), pady=2)
-            if isinstance(default, list):
-                var = tk.StringVar(value=default[0] if default else "")
-                ttk.Combobox(grid, textvariable=var, values=default, state="readonly", width=28).grid(
-                    row=i, column=1, sticky="w", pady=2)
-            else:
-                var = tk.StringVar(value=default)
-                ttk.Entry(grid, textvariable=var, width=30).grid(row=i, column=1, sticky="w", pady=2)
-            out[caption] = var
-        return out
-
-    def table(self, parent, columns, rows, on_open=None, height=10):
-        """columns: [(heading, width)]; rows: [(iid, values)]. Double-click / Enter calls on_open(iid)."""
-        tree = ttk.Treeview(parent, columns=[c for c, _ in columns], show="headings", height=height)
-        for c, w in columns:
-            tree.heading(c, text=c)
-            tree.column(c, width=w, anchor="e" if c in NUMERIC else "w")
-        for iid, values in rows:
-            tree.insert("", "end", iid=iid, values=values)
-        tree.pack(fill="both", expand=True, pady=4)
-        if on_open:
-            def opener(_event):
-                if tree.selection():
-                    on_open(tree.selection()[0])
-            tree.bind("<Double-1>", opener)
-            tree.bind("<Return>", opener)
-        return tree
-
-    def book_table(self, parent, books):
+    def book_grid(self, parent, books):
         if not books:
-            ttk.Label(parent, text="No books found.", style="Sub.TLabel").pack(anchor="w")
-            return
-        by_id = {b["book_id"]: b for b in books}
-        rows = []
-        for b in books:
-            avg, n = reviews.weighted_avg(self.store, b["book_id"])
-            rows.append((b["book_id"], (b["title"], b["author"], b["category"], f'${b["price"]:.2f}',
-                                        f"{avg} ({n})" if n else "—", b["stock"] or "out")))
-        self.table(parent, [("Title", 270), ("Author", 170), ("Category", 110), ("Price", 60),
-                            ("Rating", 70), ("Stock", 50)],
-                   rows, on_open=lambda i: self.show(self.book, by_id[i]))
-        ttk.Label(parent, text="Double-click a book to open it.", style="Sub.TLabel").pack(anchor="w")
+            ui.put(ui.text(parent, "No books found.", color=ui.SOFT))
+        ui.put(ui.spread(parent, [lambda p, b=b: self.book_card(p, b) for b in books] + [self.ask_card]))
+
+    def book_card(self, parent, b):
+        box = ui.Box(parent, radius=16, padx=17, pady=17)
+        self.cover(box.inside, b, 78, 114).pack(side="left", padx=(0, 18))
+        words = ui.frame(box.inside)
+        words.pack(side="left", fill="x", expand=True)
+        ui.text(words, b["title"], weight="Bold").pack(fill="x")
+        ui.text(words, b["author"], 15, color=ui.SOFT).pack(fill="x")
+        price = f'${b["price"]:.2f}' + ("" if b["stock"] else " · Out of stock")
+        ui.text(words, price, weight="Semi").pack(fill="x")
+        ui.clickable(box, lambda: self.open_book(b))
+        return box
+
+    def ask_card(self, parent):
+        box = ui.Box(parent, ui.BLUE, ui.BLUE, radius=16, padx=17, pady=17)
+        tk.Label(box.inside, image=ui.asset("face.png", 78, 93), bg=ui.BLUE, bd=0).pack(side="left", padx=(0, 18))
+        words = ui.frame(box.inside)
+        words.pack(side="left", fill="x", expand=True)
+        ui.text(words, "Not sure what to read?", 19, "Bold", ui.WHITE).pack(fill="x")
+        ui.text(words, "Ask me", color=ui.WHITE).pack(fill="x")
+        ui.clickable(box, lambda: self.show(self.chat))
+        return box
+
+    def cover(self, parent, b, w, h=None):
+        pic = ui.photo(search.cover_file(DATA_DIR, b), w, h, 5 if h else 4, parent["bg"])
+        return tk.Label(parent, image=pic or ui.asset("face.png", w, round(w * 1.19)), bg=parent["bg"], bd=0, padx=0, pady=0)
 
     # ---- screens ----
     def home(self):
-        if self.role() in ("RC", "VC"):
-            self.heading(f'Welcome back, {self.user["name"]}', "Recommended for you, based on what you have bought")
+        customer = self.role() in ("RC", "VC")
+        if customer:
+            self.heading(f'Welcome back, {self.user["name"]}', "Picked for you, based on what you buy and browse")
         else:
             self.heading("Welcome to Novelty", "Popular right now")
-        self.book_table(self.body, catalog.recommend(self.store, self.user))
+        main, side = ui.columns(self.body)
+        self.book_grid(main, catalog.recommend(self.store, self.user))
+        box = ui.panel(side)
         if self.user is None:
-            ttk.Label(self.body, text="Register or log in to buy books and get personal recommendations.").pack(
-                anchor="w", pady=8)
+            ui.put(ui.h2(box, "New here?"))
+            ui.put(ui.text(box, "Register to buy books and get picks based on what you read.", color=ui.SOFT))
+            ui.put(ui.Button(box, "Register", lambda: self.show(self.register)))
+            ui.put(ui.Button(box, "Log in", lambda: self.show(self.login), "line"))
+        elif customer:
+            ui.put(ui.text(box, "Balance"))
+            ui.put(ui.text(box, f'${self.user["balance"]:.2f}', 46, "Big"), 8)
+            ui.put(ui.Button(box, "My account", lambda: self.show(self.account)))
+        else:
+            ui.put(ui.h2(box, "Run the store"))
+            ui.put(ui.Button(box, "Administration", lambda: self.show(self.admin)))
 
     def browse(self):
-        self.heading("Browse & search", "Type a keyword, or leave it empty and filter by category, author or date")
+        self.heading("Browse and search", "Find a book by its title, author or cover")
+        results, side = ui.columns(self.body)
+        box = ui.panel(side)
         cats = ["Any"] + sorted({b["category"] for b in self.store.books})
-        f = self.form(self.body, [("Keyword", ""), ("Category", cats), ("Author", ""), ("Added since (YYYY-MM-DD)", "")])
-        results = ttk.Frame(self.body)
+        keyword, category, author, since = [ui.put(f) for f in (
+            ui.Field(box, "Keyword", "Try Dracula"), ui.Field(box, "Category", choices=cats),
+            ui.Field(box, "Author"), ui.Field(box, "Added since", "YYYY-MM-DD"))]
 
         def go(*_):
             for w in results.winfo_children():
                 w.destroy()
-            q = f["Keyword"].get().strip()
-            cat = "" if f["Category"].get() == "Any" else f["Category"].get()
+            q = keyword.get().strip()
+            cat = "" if category.get() == "Any" else category.get()
             books = (search.keyword_search(self.store, q) if q
-                     else catalog.browse(self.store, cat, f["Author"].get(), f["Added since (YYYY-MM-DD)"].get()))
-            ttk.Label(results, text=f"{len(books)} book(s)").pack(anchor="w")
-            self.book_table(results, books)
+                     else catalog.browse(self.store, cat, author.get(), since.get()))
+            self.book_grid(results, books)
 
-        ttk.Button(self.body, text="Search", command=go).pack(anchor="w", pady=4)
-        gui_search.image_search_bar(self, self.body, results)
+        ui.put(ui.Button(box, "Search", go))
+        gui_search.image_search_bar(self, box, results)
         self.bind("<Return>", go)
-        results.pack(fill="both", expand=True)
         go()
 
+    def open_book(self, b):
+        catalog.record_view(self.store, self.user, b)
+        self.show(self.book, b)
+
     def book(self, b):
-        if self.prev:
-            ttk.Button(self.body, text="← Back", command=lambda: self.show(self.prev[0], *self.prev[1])).pack(anchor="w")
         avg, n = reviews.weighted_avg(self.store, b["book_id"])
-        self.heading(b["title"], f'{b["author"]} · {b["category"]} · added {b["date_added"]}')
-        info = ttk.Frame(self.body)
-        info.pack(fill="x")
-        ttk.Label(info, text=f'${b["price"]:.2f}', style="Big.TLabel").pack(side="left")
-        rating = f"Rating {avg} from {n} review(s)" if n else "No reviews yet"
-        stock = f'In stock: {b["stock"]}' if b["stock"] else "Out of stock"
-        ttk.Label(info, text=f"     {rating}     ·     {stock}").pack(side="left")
+        self.heading(b["title"], f'{b["author"]} · {b["category"]}' + (f" · Rated {avg} out of 5" if n else ""))
+        main, side = ui.columns(self.body)
+        top = ui.put(ui.frame(main))
+        self.cover(top, b, 170).pack(side="left", anchor="n", padx=(0, 26))
+        info = ui.frame(top)
+        info.pack(side="left", anchor="n")
+        ui.text(info, f'${b["price"]:.2f}', 32, "Bold", wrap=False).pack(anchor="w")
+        ui.text(info, f'{b["stock"]} in stock' if b["stock"] else "Out of stock", wrap=False).pack(anchor="w", pady=12)
         if self.role() in ("RC", "VC"):
             price = accounts.checkout_price(self.user, b)
-            text = f"Buy for ${price:.2f}" + ("  (VIP 10% off)" if self.role() == "VC" else "")
-            ttk.Button(self.body, text=text, command=lambda: self.run(
+            words = f"Buy for ${price:.2f}" + (" (VIP 10% off)" if self.role() == "VC" else "")
+            ui.Button(info, words, lambda: self.run(
                 accounts.purchase, self.store, self.user, b, then=(self.book, b),
-                ok=f'You bought "{b["title"]}".')).pack(anchor="w", pady=8)
+                ok=f'You bought "{b["title"]}".')).pack(anchor="w")
         elif self.user is None:
-            ttk.Label(self.body, text="Log in to buy this book.", style="Sub.TLabel").pack(anchor="w", pady=8)
+            ui.Button(info, "Log in to buy", lambda: self.show(self.login)).pack(anchor="w")
 
-        gui_chat.ask_book_box(self, self.body, b)
+        gui_chat.ask_book_box(self, ui.panel(side), b)
 
-        box = ttk.LabelFrame(self.body, text="Rate this book", padding=8)
-        box.pack(fill="x", pady=8)
-        f = self.form(box, [("Stars", ["5", "4", "3", "2", "1"]), ("Comment", "")])
-        ttk.Button(box, text="Post review", command=lambda: self.run(
-            reviews.rate, self.store, b, self.user, _num(f["Stars"].get(), int), f["Comment"].get(),
-            then=(self.book, b), ok="Thanks for your review!")).pack(anchor="w")
-
+        ui.put(ui.h2(main, "Reviews"), 20)
         rs = [r for r in self.store.ratings if r["book_id"] == b["book_id"]]
-        rev = ttk.LabelFrame(self.body, text=f"Reviews ({len(rs)})", padding=8)
-        rev.pack(fill="both", expand=True)
         names = {u["user_id"]: u["name"] for u in self.store.users}
         for r in reversed(rs):
-            who = names.get(r["user_id"], "Visitor") + ("  ✓ purchased" if r["verified"] else "")
-            stars = "★" * r["stars"] + "☆" * (5 - r["stars"])
-            ttk.Label(rev, text=f'{stars}  {who}  —  {r["comment"] or "(no comment)"}',
-                      wraplength=640, justify="left").pack(anchor="w", pady=2)
+            line = ui.put(ui.frame(main))
+            ui.text(line, "★" * r["stars"] + "☆" * (5 - r["stars"]), wrap=False).pack(side="left", padx=(0, 5))
+            ui.text(line, names.get(r["user_id"], "Visitor"), weight="Bold", wrap=False).pack(side="left")
+            if r["verified"]:
+                ui.text(line, ", purchased", wrap=False).pack(side="left")
+            ui.put(ui.text(main, r["comment"] or "(no comment)"), 0)
         if not rs:
-            ttk.Label(rev, text="Be the first to review this book.", style="Sub.TLabel").pack(anchor="w")
+            ui.put(ui.text(main, "Be the first to review this book.", color=ui.SOFT))
+        row = ui.put(ui.frame(main))
+        row.columnconfigure(0, weight=1, uniform="review")
+        row.columnconfigure(1, weight=2, uniform="review")
+        stars = ui.Field(row, "Stars", choices=["5 stars", "4 stars", "3 stars", "2 stars", "1 star"])
+        stars.grid(row=0, column=0, sticky="ew", padx=(0, 12))
+        comment = ui.Field(row, "Your comment")
+        comment.grid(row=0, column=1, sticky="ew")
+        ui.put(ui.Button(main, "Post review", lambda: self.run(
+            reviews.rate, self.store, b, self.user, int(stars.get()[0]), comment.get(),
+            then=(self.book, b), ok="Thanks for your review!"), "line"), fill="none", anchor="w")
 
     def chat(self):
         gui_chat.chat_screen(self)
@@ -285,21 +297,31 @@ class App(tk.Tk):
     def register(self):
         gui_biometric.register_screen(self)
 
-    def login_list(self):
-        # shortcut: a dropdown stands in for face/voice recognition, replace when auth.py exists
-        self.heading("Log in", "Face and voice recognition come later; pick your account for now")
-        by_label = {f'{u["name"]}  ({u["role"]})': u for u in self.store.users}
-        f = self.form(self.body, [("Account", list(by_label))])
+    def admin_setup(self, admin):
+        gui_biometric.register_screen(self, admin)
+
+    def log_in(self, u):
+        if u["status"] != "active":
+            return messagebox.showerror("Novelty", "This account is suspended. Ask the administrator to reopen it.")
+        self.user = u
+        self.show(self.home)
+
+    def login_list(self, users):
+        """For a face that has more than one account."""
+        self.heading("Log in", "Which of your accounts?")
+        main, side = ui.columns(self.body)
+        by_label = {f'{u["name"]} ({"VIP" if u["role"] == "VC" else ROLE_NAMES[u["role"]].lower()})': u for u in users}
+        pick = ui.put(ui.Field(main, "Account", choices=list(by_label)))
 
         def go(*_):
-            u = by_label[f["Account"].get()]
-            if u["status"] != "active":
-                return messagebox.showerror("Novelty", "This account is suspended. Ask the administrator to reopen it.")
-            self.user = u
-            self.show(self.home)
+            self.log_in(by_label[pick.get()])
 
-        ttk.Button(self.body, text="Log in", command=go).pack(anchor="w")
+        ui.put(ui.Button(main, "Log in", go), fill="none", anchor="w")
         self.bind("<Return>", go)
+        box = ui.panel(side)
+        ui.put(ui.h2(box, "Not you?"))
+        ui.put(ui.text(box, "Look at the camera again.", color=ui.SOFT))
+        ui.put(ui.Button(box, "Log in with face", lambda: self.show(self.login), "line"))
 
     def logout(self):
         self.user = None
@@ -307,126 +329,131 @@ class App(tk.Tk):
 
     def account(self):
         u = self.user
-        kind = "VIP customer — 10% off everything" if u["role"] == "VC" else "Registered customer"
-        self.heading("My account", f'{u["name"]} · {kind} · {u["warnings"]} warning(s)')
-        ttk.Label(self.body, text=f'Balance: ${u["balance"]:.2f}', style="Big.TLabel").pack(anchor="w")
-        row = ttk.Frame(self.body)
-        row.pack(anchor="w", pady=8)
-        amt = tk.StringVar()
-        ttk.Label(row, text="Deposit $").pack(side="left")
-        ttk.Entry(row, textvariable=amt, width=10).pack(side="left", padx=4)
-        ttk.Button(row, text="Deposit", command=lambda: self.run(
-            accounts.deposit, self.store, u, _num(amt.get(), float), then=(self.account,),
-            ok="Deposit saved.")).pack(side="left")
-        count, spent = accounts.vip_progress(self.store, u)
-        if u["role"] == "RC":
-            ttk.Label(
-                self.body,
-                text=f"VIP Progress: {count}/4 purchases  ·  ${spent:.2f}/$200.01 spent "
-                     f"(exceed 3 purchases or $200 spent for 10% off).",
-                style="Sub.TLabel",
-            ).pack(anchor="w")
-        else:
-            ttk.Label(
-                self.body,
-                text=f"Lifetime purchases: {count} book(s) (${spent:.2f} total spent)",
-                style="Sub.TLabel",
-            ).pack(anchor="w")
-        ttk.Label(self.body, text="History", style="Section.TLabel").pack(anchor="w", pady=(14, 0))
+        kind = "VIP customer" if u["role"] == "VC" else "Registered customer"
+        self.heading("My account", f'{u["name"]} · {kind} · {u["warnings"]} warning{"" if u["warnings"] == 1 else "s"}')
+        main, side = ui.columns(self.body)
+        ui.put(ui.h2(main, "History"))
         titles = {b["book_id"]: b["title"] for b in self.store.books}
-        rows = [(t["transaction_id"], (t["timestamp"].replace("T", "  "), t["type"],
-                                       titles.get(t["book_id"], ""), f'${t["amount"]}'))
-                for t in reversed(self.store.transactions(u["user_id"]))]
+        rows = []
+        for t in reversed(self.store.transactions(u["user_id"])):
+            when = datetime.fromisoformat(t["timestamp"])
+            rows.append([f"{when:%b} {when.day}", t["type"].capitalize(), titles.get(t["book_id"], ""),
+                         f'${float(t["amount"]):.2f}'])
         if rows:
-            self.table(self.body, [("When", 170), ("Type", 80), ("Book", 280), ("Amount", 80)], rows)
+            ui.put(ui.table(main, ["When", "Type", "Book", "Amount"], rows), 20)
         else:
-            ttk.Label(self.body, text="No transactions yet.", style="Sub.TLabel").pack(anchor="w")
+            ui.put(ui.text(main, "No transactions yet.", color=ui.SOFT))
+
+        box = ui.panel(side)
+        ui.put(ui.text(box, "Balance"))
+        ui.put(ui.text(box, f'${u["balance"]:.2f}', 46, "Big"), 8)
+        amount = ui.put(ui.Field(box, "Amount to deposit", "$"), 10)
+        ui.put(ui.Button(box, "Deposit", lambda: self.run(
+            accounts.deposit, self.store, u, _num(amount.get().strip().lstrip("$"), float), then=(self.account,),
+            ok="Deposit saved.")))
+        count, spent = accounts.vip_progress(self.store, u)
+        need = accounts.VIP_MIN_PURCHASES + 1
+        if u["role"] == "RC":
+            ui.put(ui.h2(box, f"{min(count, need)} of {need} books to VIP"))
+            meter(box, max(count / need, spent / accounts.VIP_MIN_SPENT))
+            ui.put(ui.text(box, f"VIPs get 10% off every book. Spending over ${accounts.VIP_MIN_SPENT:.0f} works too: "
+                                f"${spent:.2f} so far.", color=ui.SOFT))
+        else:
+            ui.put(ui.h2(box, "You're a VIP"))
+            ui.put(ui.text(box, "You get 10% off every book, and personal book picks in the chat.", color=ui.SOFT))
 
     def admin(self):
         self.heading("Administration")
-        tabs = ttk.Notebook(self.body)
-        tabs.pack(fill="both", expand=True)
-        for name, build in (("Add book", self.admin_books), ("Taboo words", self.admin_taboo),
-                            ("Accounts", self.admin_accounts), ("Order lists", self.admin_orders)):
-            page = ttk.Frame(tabs, padding=12)
-            tabs.add(page, text=name)
-            build(page)
-        tabs.select(self.admin_tab)
-        tabs.bind("<<NotebookTabChanged>>", lambda e: setattr(self, "admin_tab", tabs.index("current")))
+        main, side = ui.columns(self.body)
+        tabs = ui.put(ui.frame(main))
+        pages = (("Add book", self.admin_books), ("Taboo words", self.admin_taboo),
+                 ("Accounts", self.admin_accounts), ("Order lists", self.admin_orders))
+        for i, (words, _) in enumerate(pages):
+            tab = ui.frame(tabs)
+            tab.pack(side="left", padx=(0, 22))
 
-    def admin_books(self, page):
-        f = self.form(page, [("Title", ""), ("Author", ""), ("Category", ""), ("Price $", ""), ("Stock", "")])
-        cover = gui_search.cover_picker(page)
+            def pick(i=i):
+                self.admin_tab = i
+                self.show(self.admin)
+
+            ui.link(tab, words, pick, "Bold", underline=False).pack(pady=(8, 11))
+            tk.Frame(tab, height=4, bg=ui.INK if i == self.admin_tab else ui.BG).pack(fill="x")
+        pages[self.admin_tab][1](main, ui.panel(side))
+
+    def admin_books(self, main, side):
+        f = {}
+
+        def field(caption, hint=""):
+            def make(parent):
+                f[caption] = ui.Field(parent, caption, hint)
+                return f[caption]
+            return make
+
+        ui.put(ui.spread(main, [field("Title"), field("Author"), field("Category"), field("Price", "$"), field("Stock")]), 18)
+        cover = gui_search.cover_picker(side)
 
         def add():
             path = cover.get()
             if path:
                 search.check_cover(path)  # reject a bad image before the book is created
             book = catalog.add_book(self.store, f["Title"].get(), f["Author"].get(), f["Category"].get(),
-                                    _num(f["Price $"].get(), float), _num(f["Stock"].get(), int))
+                                    _num(f["Price"].get().strip().lstrip("$"), float), _num(f["Stock"].get(), int))
             if path:
                 search.attach_cover(self.store, DATA_DIR, book, path)
 
-        ttk.Button(page, text="Add book", command=lambda: self.run(
-            add, then=(self.admin,), ok="Book added to the catalog.")).pack(anchor="w", pady=6)
+        ui.put(ui.Button(main, "Add book", lambda: self.run(
+            add, then=(self.admin,), ok="Book added to the catalog.")), 20, fill="none", anchor="w")
 
-    def admin_taboo(self, page):
-        ttk.Label(page, text="Comments with more than 3 of these words are blocked; fewer are starred out.",
-                  style="Sub.TLabel").pack(anchor="w")
-        words = sorted(self.store.taboo())
-        lb = tk.Listbox(page, height=10, width=30)
-        lb.insert("end", *words)
-        lb.pack(anchor="w", pady=6)
-        row = ttk.Frame(page)
-        row.pack(anchor="w")
-        var = tk.StringVar()
-        ttk.Entry(row, textvariable=var, width=20).pack(side="left", padx=(0, 6))
-        ttk.Button(row, text="Add word", command=lambda: self.run(
-            reviews.add_taboo, self.store, var.get(), then=(self.admin,))).pack(side="left")
+    def admin_taboo(self, main, side):
+        def remove(word):
+            return lambda p: ui.link(p, "Remove", lambda: self.run(
+                reviews.remove_taboo, self.store, word, then=(self.admin,)), "Bold")
 
-        def selected():
-            return words[lb.curselection()[0]] if lb.curselection() else var.get()
+        ui.put(ui.table(main, ["Word", ""], [[w, remove(w)] for w in sorted(self.store.taboo())]), 18)
+        word = ui.put(ui.Field(side, "New taboo word"))
+        ui.put(ui.Button(side, "Add word", lambda: self.run(
+            reviews.add_taboo, self.store, word.get(), then=(self.admin,))))
+        ui.put(ui.text(side, "A review with more than 3 of these words is blocked. Fewer are starred out.", color=ui.SOFT))
 
-        ttk.Button(row, text="Remove selected", command=lambda: self.run(
-            reviews.remove_taboo, self.store, selected(), then=(self.admin,))).pack(side="left", padx=6)
+    def admin_accounts(self, main, side):
+        ui.put(ui.table(main, ["Name", "Type", "Balance", "Status", "Warnings"], [
+            [u["name"], ROLE_NAMES[u["role"]], f'${u["balance"]:.2f}', u["status"].capitalize(), str(u["warnings"])]
+            for u in self.store.users]), 18)
+        closed = {u["name"]: u for u in self.store.users if u["status"] != "active"}
+        ui.put(ui.h2(side, "Reopen an account"))
+        pick = ui.put(ui.Field(side, "Account", choices=list(closed) or ["No suspended accounts"]))
+        amount = ui.put(ui.Field(side, "Deposit (optional)", "$"))
+        reopen = ui.put(ui.Button(side, "Reopen account", lambda: self.run(
+            accounts.reopen, self.store, closed[pick.get()], _num(amount.get().strip().lstrip("$") or "0", float),
+            then=(self.admin,), ok=f"{pick.get()} can log in again.")))
+        reopen.enable(bool(closed))
+        ui.put(ui.text(side, "The balance must be above $0.", color=ui.SOFT))
 
-    def admin_accounts(self, page):
-        rows = [(u["user_id"], (u["name"], u["role"], f'${u["balance"]:.2f}', u["status"], u["warnings"]))
-                for u in self.store.users]
-        tree = self.table(page, [("Name", 160), ("Role", 60), ("Balance", 90), ("Status", 100), ("Warnings", 80)],
-                          rows, height=8)
-        ttk.Label(page, text="Select a suspended account. A deposit is optional, but the balance must be "
-                             "positive to reopen.", style="Sub.TLabel").pack(anchor="w")
-        row = ttk.Frame(page)
-        row.pack(anchor="w", pady=6)
-        amt = tk.StringVar()
-        ttk.Label(row, text="Deposit $").pack(side="left")
-        ttk.Entry(row, textvariable=amt, width=10).pack(side="left", padx=4)
-
-        def reopen():
-            if not tree.selection():
-                return messagebox.showerror("Novelty", "Select an account first.")
-            u = next(u for u in self.store.users if u["user_id"] == tree.selection()[0])
-            if u["status"] == "active":
-                return messagebox.showerror("Novelty", f'{u["name"]} is not suspended.')
-            self.run(accounts.reopen, self.store, u, _num(amt.get() or "0", float),
-                     then=(self.admin,), ok=f'{u["name"]} can log in again.')
-
-        ttk.Button(row, text="Reopen selected account", command=reopen).pack(side="left")
-
-    def admin_orders(self, page):
+    def admin_orders(self, main, side):
         to_order, no_order = catalog.order_lists(self.store)
-        cols = ttk.Frame(page)
-        cols.pack(fill="both", expand=True)
-        for title, books in (("To order  (average above 4, more than 3 reviews)", to_order),
-                             ("Do not reorder  (average below 2, more than 3 reviews)", no_order)):
-            box = ttk.LabelFrame(cols, text=title, padding=8)
-            box.pack(side="left", fill="both", expand=True, padx=4)
-            for b in books:
-                avg, n = reviews.weighted_avg(self.store, b["book_id"])
-                ttk.Label(box, text=f'{b["title"]} — {avg} ({n} reviews)').pack(anchor="w")
-            if not books:
-                ttk.Label(box, text="Nothing here yet.", style="Sub.TLabel").pack(anchor="w")
+        ui.put(ui.h2(main, "To order"), 18)
+        ui.put(ui.text(main, "Books rated above 4, with more than 3 reviews", color=ui.SOFT), 20)
+        ui.put(ui.h2(side, "Do not reorder"))
+        ui.put(ui.text(side, "Books rated below 2, with more than 3 reviews", color=ui.SOFT))
+        for parent, books in ((main, to_order), (side, no_order)):
+            rows = [[b["title"], *map(str, reviews.weighted_avg(self.store, b["book_id"]))] for b in books]
+            if rows:
+                ui.put(ui.table(parent, ["Book", "Rating", "Reviews"], rows), 20)
+            else:
+                ui.put(ui.text(parent, "Nothing here yet."))
+
+
+def meter(parent, part):
+    bar = ui.put(tk.Canvas(parent, width=1, height=12, bg=parent["bg"], highlightthickness=0))
+
+    def paint(event):
+        ui.rounded(bar, event.width, 12, 6, ui.WHITE, ui.INK, 1, parent["bg"])
+        bar.delete("done")
+        end = 6 + (event.width - 12) * min(part, 1)
+        if part > 0:
+            bar.create_line(6, 6, end, 6, width=9, fill=ui.BLUE, capstyle="round", tags="done")
+
+    bar.bind("<Configure>", paint)
 
 
 if __name__ == "__main__":

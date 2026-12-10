@@ -11,6 +11,7 @@ class Store:
         self.users = self._load("users")
         self.books = self._load("books")
         self.ratings = self._load("ratings")
+        self.views = self._load("views") or {}  # {user_id, or "visitor": {book_id: times opened}}
 
     def path(self, name):
         return os.path.join(self.dir, name)

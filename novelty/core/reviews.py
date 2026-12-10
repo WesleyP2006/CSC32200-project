@@ -3,6 +3,7 @@ import re
 from datetime import datetime
 
 from ..errors import NoveltyError
+from .accounts import purchases
 
 
 def filter_taboo(text, taboo):
@@ -28,6 +29,7 @@ def rate(store, book, user, stars, comment):
             user["warnings"] += 1
             if user["role"] == "VC":
                 user["role"] = "RC"
+                user["vip_from"] = len(purchases(store, user))  # VIP has to be earned again from here
             elif user["role"] == "RC" and user["warnings"] > 2:
                 user["status"] = "suspended"
             store.save("users")

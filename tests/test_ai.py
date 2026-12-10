@@ -130,6 +130,17 @@ def test_customer_sees_only_own_account():
     assert chat.answer(s, "Is my account in good standing?", None)[1] == "via LLM · fake-chat"
 
 
+def test_vip_gets_personal_picks():
+    s, ana, ben, admin = fresh()
+    fake = FakeOllama()
+    q = "What should I read next?"
+    assert chat.answer(s, q, ben)[1].startswith("via RAG · your picks") and "Books picked for Ben" in fake.prompts[-1]
+    for user in (ana, None, admin):
+        chat.answer(s, q, user)
+        assert "picked for" not in fake.prompts[-1]
+    assert chat.answer(s, "What is the capital of France?", ben)[1].startswith("via LLM")
+
+
 def test_catalog_question():
     s, *_ = fresh()
     fake = FakeOllama()

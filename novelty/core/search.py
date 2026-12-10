@@ -59,7 +59,7 @@ def _matches(cover, photo):
     return 0 if same_layout is None else int(same_layout.sum())
 
 
-def _cover_file(data_dir, book):
+def cover_file(data_dir, book):
     p = book.get("cover_path") or ""
     if not p:
         return ""
@@ -81,7 +81,7 @@ def image_search(store, data_dir, photo, top_k=5):
     found = []
     # shortcut: reads every cover on each search, cache the features if the store grows to hundreds of books
     for b in store.books:
-        f = _cover_file(data_dir, b)
+        f = cover_file(data_dir, b)
         try:
             n = _matches(_features(f), wanted) if f else 0
         except NoveltyError:

@@ -3,6 +3,7 @@ __pycache__/
 data/*.tmp
 data/rag_cache/
 data/faces/
+data/views.json
 data/cover_embeddings.json
 build/
 dist/
