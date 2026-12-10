@@ -169,7 +169,7 @@ def test_ask_the_book():
     session = {}
     text, tag, source = askbook.answer(s, dracula, "Where did Harker go?", None, session)
     assert tag == 'via RAG · text of "Dracula"' and "Jonathan Harker travelled" in fake.prompts[-1]
-    assert source == ("", "Jonathan Harker travelled to the castle of the Count.")  # this text has no chapters
+    assert source == ("", "Jonathan Harker travelled to the castle of the Count.")
     assert askbook.questions_left(None, session) == 2
     askbook.answer(s, dracula, "Who is Harker?", None, session)
     askbook.answer(s, dracula, "Tell me about the castle", None, session)
@@ -208,27 +208,42 @@ def test_spoiler_guard():
     book["text_path"] = "texts/b0004.txt"
     assert askbook.chapter_names(s, book) == ["Chapter I", "Chapter II", "Chapter III"]
 
-    askbook.answer(s, book, "What happened to Harker?", ana, {})  # no guard: the whole book
+    askbook.answer(s, book, "What happened to Harker?", ana, {})
     assert "castle was a prison" in fake.prompts[-1]
     text, tag, source = askbook.answer(s, book, "What happened to Harker?", ana, {}, read_up_to=1)
     assert "castle was a prison" not in fake.prompts[-1] and "reached the inn" in fake.prompts[-1]
     assert tag.endswith("spoiler guard: up to Chapter I")
     assert source == ("Chapter I", "Harker reached the inn at night.")
 
-    keyword_only = FakeOllama(embed_ok=False)  # the guard also works without the embedding model
+    keyword_only = FakeOllama(embed_ok=False)
     askbook.answer(s, book, "Harker castle prison", ana, {}, read_up_to=2)
     assert "castle was a prison" not in keyword_only.prompts[-1]
+
+
+def test_no_source_when_the_book_does_not_answer():
+    s, ana, _, _ = fresh()
+    FakeOllama()
+    os.makedirs(s.path("texts"))
+    with open(s.path("texts/b0004.txt"), "w", encoding="utf-8") as f:
+        f.write("CHAPTER I\n\nHarker left.\n\nCHAPTER II\n\nHe arrived.\n\nCHAPTER III\n\nHe stayed.")
+    s.books[3]["text_path"] = "texts/b0004.txt"
+    for reply in ("NOT FOUND", "Not found.", "**NOT FOUND**"):
+        llm.chat = lambda *a, reply=reply: reply
+        text, _, source = askbook.answer(s, s.books[3], "What is the capital of Japan?", ana, {}, read_up_to=1)
+        assert source is None and "up to Chapter I doesn't" in text, text
+    llm.chat = lambda *a: "The letter was not found by Harker."
+    assert askbook.answer(s, s.books[3], "Where was the letter?", ana, {})[2]
 
 
 def test_reading_progress_is_saved():
     s, ana, _, _ = fresh()
     book, visit = s.books[3], {}
-    askbook.set_reading_progress(s, None, visit, book, 2)  # a visitor: only for this visit
+    askbook.set_reading_progress(s, None, visit, book, 2)
     assert askbook.reading_progress(None, visit, book) == 2 and "reading" not in ana
-    askbook.set_reading_progress(s, ana, visit, book, 1)   # a customer: saved in users.json
+    askbook.set_reading_progress(s, ana, visit, book, 1)
     saved = {u["name"]: u for u in Store(s.dir).users}["Ana"]
     assert askbook.reading_progress(saved, {}, book) == 1
-    askbook.set_reading_progress(s, ana, visit, book, 0)   # back to the whole book
+    askbook.set_reading_progress(s, ana, visit, book, 0)
     assert askbook.reading_progress(ana, {}, book) is None
 
 

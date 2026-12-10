@@ -13,14 +13,14 @@ PART = re.compile(r"(part|volume|book)\s+([ivxlc]+|\d+|one|two|three|four|five|s
 def find(text):
     """Returns [(position, name), ...] in reading order, e.g. [(3071, "Chapter 1"), (9416, "Chapter 2")]."""
     paragraphs = []
-    for m in re.finditer(r"[^\n]+(?:\n[^\n]+)*", text):  # paragraphs are separated by blank lines
+    for m in re.finditer(r"[^\n]+(?:\n[^\n]+)*", text):
         para = " ".join(m.group().split())
-        if para and len(para) < 160:  # headings are short
+        if para and len(para) < 160:
             paragraphs.append((m.start(), para))
     uses_words = sum(1 for _, p in paragraphs if NAMED.fullmatch(p)) >= 3
 
     found = {}
-    part = ""  # e.g. "Volume II, ": chapter numbers start again in each part
+    part = ""  # chapter numbers start again in each part
     for pos, para in paragraphs:
         m = PART.match(para)
         if m and len(para) < 80:
@@ -34,5 +34,4 @@ def find(text):
 
 
 def number(n):
-    """"iv" -> "IV", "ONE" -> "One", "12" -> "12"."""
     return n.upper() if re.fullmatch(r"[ivxlc]+|\d+", n, re.I) else n.title()

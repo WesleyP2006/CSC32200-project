@@ -46,11 +46,58 @@ class App(tk.Tk):
         self.nav = ttk.Frame(self, padding=12)
         self.nav.pack(side="left", fill="y")
         ttk.Separator(self, orient="vertical").pack(side="left", fill="y")
-        self.body = ttk.Frame(self, padding=16)
-        self.body.pack(side="left", fill="both", expand=True)
+        self._scrolling_body()
         self.show(self.home)
 
     # ---- plumbing ----
+    def _scrolling_body(self):
+        self.canvas = tk.Canvas(self, highlightthickness=0, yscrollincrement=1)  # 1 unit = 1 pixel
+        bar = ttk.Scrollbar(self, command=self.canvas.yview)
+        self.canvas.configure(yscrollcommand=bar.set)
+        bar.pack(side="right", fill="y")
+        self.canvas.pack(side="left", fill="both", expand=True)
+        page = self.page = ttk.Frame(self.canvas)
+        window = self.canvas.create_window(0, 0, anchor="nw", window=page)
+        page.columnconfigure(0, weight=1)
+        self.body = ttk.Frame(page, padding=16)
+        self.body.grid(row=0, column=0, sticky="nsew")
+
+        def resized(event):
+            self.canvas.itemconfigure(window, width=event.width)
+            page.rowconfigure(0, weight=1, minsize=event.height)
+
+        self.canvas.bind("<Configure>", resized)
+        page.bind("<Configure>", lambda e: self.canvas.configure(scrollregion=(0, 0, e.width, e.height)))
+
+        def scroll(event, pixels):
+            w = event.widget
+            if not isinstance(w, str) and w.winfo_toplevel() is self and w.winfo_class() not in (
+                    "Treeview", "Text", "Listbox"):
+                self.canvas.yview_scroll(int(pixels), "units")
+
+        def wheel(event):  # one notch is 120, but 1 on a Mac with Tk 8
+            scroll(event, -event.delta * 15 if abs(event.delta) < 30 else -event.delta / 3)
+
+        def touchpad(event):  # Tk 9: the low 16 bits are the vertical movement, as a signed number
+            scroll(event, 0x8000 - ((event.delta & 0xFFFF) ^ 0x8000))
+
+        def reveal(event):  # moving with the Tab key must not lose the focused control below the window
+            w = event.widget
+            if isinstance(w, str) or not w.winfo_exists() or not str(w).startswith(f"{self.body}."):
+                return
+            top = w.winfo_rooty() - page.winfo_rooty()
+            if not 0 <= top - self.canvas.canvasy(0) <= self.canvas.winfo_height() - w.winfo_height():
+                self.canvas.yview_moveto(max(top - 40, 0) / page.winfo_height())
+
+        self.bind_all("<MouseWheel>", wheel)
+        self.bind_all("<FocusIn>", reveal)
+        events = ["<MouseWheel>"]
+        if tk.TkVersion >= 9:
+            self.bind_all("<TouchpadScroll>", touchpad)
+            events.append("<TouchpadScroll>")
+        for e in events:  # scrolling past a drop-down must not change what is picked
+            self.unbind_class("TCombobox", e)
+
     def role(self):
         return self.user["role"] if self.user else "VS"
 
@@ -81,6 +128,7 @@ class App(tk.Tk):
                 who += f'\nBalance ${self.user["balance"]:.2f}'
         ttk.Label(self.nav, text=who, style="Sub.TLabel", justify="center").pack(side="bottom")
         screen(*args)
+        self.canvas.yview_moveto(0)
 
     def run(self, fn, *args, then, ok=None):
         """Call a core function: show its error, or confirm and redraw the screen."""

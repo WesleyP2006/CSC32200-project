@@ -23,7 +23,7 @@ ollama pull nomic-embed-text   # finds the matching store text (300 MB)
 
 - Ask-the-Book (our creative feature) reads `data/texts/` (the 8 demo books from Project Gutenberg are included). For a book the SU adds: `python3 scripts/fetch_gutenberg.py b0009=<Gutenberg ebook number>`
   - **Spoiler guard:** pick the last chapter you have read on the book page, and answers only use the book up to there.
-  - **Source:** each answer shows the chapter and sentence it is based on.
+  - **Source:** each answer shows the closest passage in the book, with its chapter.
   - **Before a demo:** `python3 scripts/prepare_books.py` (Ollama running) reads every book once, so no question waits 1-3 minutes. Run it on the demo computer; add `--installed` for the installed app.
 
 - Try the chatbot without the GUI: `python3 scripts/chat_cli.py --as Admin --debug`

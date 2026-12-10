@@ -129,7 +129,7 @@ Rules that keep it simple:
 ### `core/askbook.py` (the creative feature)
 - Same retrieval over one book's `text_path`. The text is split chapter by chapter into 1000-char passages (the title page and contents before chapter 1 are left out), cached in `data/rag_cache/book_<id>.json`; answers from the 4 best passages. No text file ⇒ `NoveltyError`. Visitors get 3 questions per session (`session` dict kept by the GUI); logged-in users are unlimited.
 - **Spoiler guard:** `answer(..., read_up_to=i)` drops every passage after chapter i before the model sees anything. The reader's choice is saved in users.json for customers (`"reading": {book_id: i}`) and per visit for visitors.
-- **Source:** `answer()` returns `(text, tag, source)`; `source` is the chapter and the sentence of the best passage that shares the most words with the question, shown under the answer.
+- **Source:** `answer()` returns `(text, tag, source)`; `source` is the chapter and the sentence of the best passage that shares the most words with the question, shown under the answer as the closest passage. It is `None` when the model says the book doesn't answer the question.
 - `core/chapters.py` finds chapter headings ("CHAPTER IV", "Letter 3", "VOLUME II" then "CHAPTER I", or just "1"). The contents page lists every chapter first, so the last place a heading appears is the real one.
 - `scripts/prepare_books.py` embeds every book ahead of time; `scripts/fetch_gutenberg.py` downloads the demo books' text from Project Gutenberg and sets `text_path`.
 
