@@ -28,6 +28,20 @@ def test_every_cover_is_found_in_a_tilted_dim_photo():
             assert [h[0]["title"] for h in hits] == [b["title"]], (b["title"], hits)
 
 
+def test_an_illustration_finds_its_book():
+    s = Store(DATA)
+    ids = {b["book_id"]: b["title"] for b in s.books}
+    names = sorted(os.listdir(os.path.join(DATA, "figures")))
+    assert names
+    with tempfile.TemporaryDirectory() as d:
+        photo = os.path.join(d, "photo.jpg")
+        for name in names:
+            with Image.open(os.path.join(DATA, "figures", name)) as im:
+                im.convert("RGB").rotate(12, expand=True, fillcolor=(90, 80, 70)).point(lambda v: v * 0.7).save(photo, quality=70)
+            hits = search.image_search(s, DATA, photo)
+            assert [h[0]["title"] for h in hits] == [ids[name.split("_")[0]]], (name, hits)
+
+
 def test_unrelated_pictures_find_nothing():
     s = Store(DATA)
     with tempfile.TemporaryDirectory() as d:

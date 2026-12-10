@@ -1,8 +1,10 @@
 """Keyword search and image search (UC-03 and multimodal search). Backend only."""
+import glob
 import os
 import shutil
 
 from ..errors import NoveltyError
+from ..paths import BUNDLED
 
 
 def keyword_search(store, q):
@@ -69,8 +71,15 @@ def cover_file(data_dir, book):
     return ""
 
 
+def picture_files(data_dir, book):
+    """The book's cover, and the illustrations from inside it."""
+    figures = sorted(glob.glob(os.path.join(BUNDLED, "figures", f'{book["book_id"]}_*.jpg')))
+    cover = cover_file(data_dir, book)
+    return [cover] * bool(cover) + figures
+
+
 def image_search(store, data_dir, photo, top_k=5):
-    """Find the books whose cover is in the photo. Returns [(book, matches)], best first; empty if none."""
+    """Find the books whose cover or illustration is in the photo. Returns [(book, matches)], best first; empty if none."""
     try:
         import cv2  # noqa: F401
         import numpy  # noqa: F401
@@ -79,13 +88,14 @@ def image_search(store, data_dir, photo, top_k=5):
         raise NoveltyError("Image search needs: pip install -r requirements.txt") from e
     wanted = _features(photo)
     found = []
-    # shortcut: reads every cover on each search, cache the features if the store grows to hundreds of books
+    # shortcut: reads every picture on each search, cache the features if the store grows to hundreds of books
     for b in store.books:
-        f = cover_file(data_dir, b)
-        try:
-            n = _matches(_features(f), wanted) if f else 0
-        except NoveltyError:
-            continue  # unreadable cover file
+        n = 0
+        for f in picture_files(data_dir, b):
+            try:
+                n = max(n, _matches(_features(f), wanted))
+            except NoveltyError:
+                continue  # unreadable picture file
         if n >= MIN_MATCHES:
             found.append((b, n))
     return sorted(found, key=lambda p: -p[1])[:top_k]

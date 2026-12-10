@@ -15,17 +15,17 @@ from .ui import px
 
 
 def image_search_bar(app, parent, results):
-    """Adds a 'Search by cover image' button; shows the closest books inside `results`.
+    """Adds a 'Search with a picture' button; shows the closest books inside `results`.
     The search runs in a background thread so the window never freezes."""
     busy = {"on": False}
-    btn = ui.put(ui.Button(parent, "Search with a cover image", lambda: go(), "line"))
+    btn = ui.put(ui.Button(parent, "Search with a picture", lambda: go(), "line"))
     status = ui.text(parent, "Searching…", color=ui.SOFT)
 
     def go():
         if busy["on"]:
             return
         path = filedialog.askopenfilename(
-            title="Choose a cover photo",
+            title="Choose a picture of a cover or an illustration",
             filetypes=[("Images", "*.png *.jpg *.jpeg *.webp *.bmp"), ("All files", "*.*")])
         if not path:
             return
@@ -60,7 +60,7 @@ def image_search_bar(app, parent, results):
                 w.destroy()
             hits = outcome["hits"]
             if not hits:
-                ui.put(ui.text(results, "No book in the store has that cover. Try a clearer photo."))
+                ui.put(ui.text(results, "No book in the store has that picture. Try a clearer photo."))
                 return
             app.browse_state = dict(app.browse_state, image=[bk["book_id"] for bk, _ in hits], filtered=False)
             show_image_hits(app, results, [bk for bk, _ in hits])
@@ -69,7 +69,7 @@ def image_search_bar(app, parent, results):
 
 
 def show_image_hits(app, results, books):
-    """The books found by a cover photo (also used when Back returns to them)."""
+    """The books found by a picture (also used when Back returns to them)."""
     for w in results.winfo_children():
         w.destroy()
     ui.put(ui.text(results, f'{len(books)} book{"" if len(books) == 1 else "s"} that look like your photo', 17, "Bold"))

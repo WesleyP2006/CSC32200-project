@@ -132,7 +132,10 @@ def test_book_stock_and_price_questions_are_public():
     text, tag = chat.answer(s, "Do you have Harry Potter in stock?", None)
     assert 'not in Novelty\'s catalog' in text and "restricted" not in tag and "administrator" not in text
     assert "not in Novelty" in chat.answer(s, "do you have harry potter in stock", ana)[0]
-    assert "not in Novelty" in chat.answer(s, "Is Harry Potter available?", None)[0]
+    assert "not in Novelty" in chat.answer(s, "Is Harry Potter in stock?", None)[0]
+    for q in ("What do you have in stock?", "What's in stock?", "Which books are available?"):
+        text, _ = chat.answer(s, q, None)
+        assert text.startswith("Books in stock") and "A Study in Scarlet" not in text, (q, text)
     assert "Books out of stock" in chat.answer(s, "Which books are out of stock?", None)[0]
     assert not fake.prompts  # all of these came from the catalog records, not the model
 
@@ -150,7 +153,12 @@ def test_stock_questions_do_not_open_private_information():
     assert chat.answer(s, "What is Ben's balance?", ana)[1].startswith("via RAG · your account")
     assert "300.00" not in fake.prompts[-1]
     # services and kinds of books are not mistaken for missing titles; general questions still reach the model
-    assert "not in Novelty" not in chat.answer(s, "Is the help desk available?", None)[0]
+    for q in ("Is the help desk available?", "Is Harry Potter available?", "Is Wi-Fi available?", "Is the CEO available?", "Do you have Audiobooks?",
+              "Do you sell gift cards?", "What help is available on Sunday?", "What Jane Austen books do you have in stock?",
+              "Recommend me something in stock", "How much does a return cost?"):
+        text, tag = chat.answer(s, q, None)
+        assert "via catalog" not in tag and tag != "restricted", (q, text, tag)
+        assert "sale(s)" not in fake.prompts[-1] and "Inventory:" not in fake.prompts[-1], q
     assert "not in Novelty" not in chat.answer(s, "Do you have horror books?", None)[0]
     assert chat.answer(s, "What is the capital of France?", None) == ("fake answer", "via LLM · fake-chat")
 

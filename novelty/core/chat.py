@@ -54,7 +54,7 @@ PRIVATE_MONEY = re.compile(r"\b(sold|sales?|sell(ing)?|revenue|profit|earn\w*|in
 LOW_STOCK = re.compile(r"\b(low (on|in) stock|low stock|stock (is |are )?(running )?low|running (low|out)|"
                        r"(almost|nearly) (out|gone)|few (copies )?left|last copies|selling out)\b")
 # "do you have <X> in stock", "is <X> available", "do you carry <X>": X is what the customer is looking for
-LOOKING_FOR = (re.compile(r"\bdo you (?:have|sell|carry|stock)\s+(.+?)(?:\s+(?:in stock|available|for sale|in the store|"
+LOOKING_FOR = (re.compile(r"\bdo you (?:have|sell|carry|stock)\s+(?!in stock)(.+?)(?:\s+(?:in stock|available|for sale|in the store|"
                           r"in your store|at the store|in the catalog))?\s*[?.!]*$"),
                re.compile(r"\bhave you got\s+(.+?)(?:\s+in stock)?\s*[?.!]*$"),
                re.compile(r"\bis\s+(.+?)\s+(?:in stock|available|for sale)\s*[?.!]*$"))
@@ -76,12 +76,15 @@ def answer(store, question, user):
     picks = ASKS_FOR_PICKS.search(question.lower())
     if picks:
         mine = "your picks" if user and user["role"] == "VC" else "catalog"
-    if not mine and scored and scored[0][0] >= limit and not can_see(user, scored[0][1]):
+    public = _is_public(question)
+    if not mine and not public and scored and scored[0][0] >= limit and not can_see(user, scored[0][1]):
         return RESTRICTED, "restricted"  # refused before the model ever sees the hidden text
     hits = [c for s, c in scored if s >= limit and can_see(user, c)][:TOP_K]
     if mine:
         own = [c for _, c in scored if c["source"] == mine and can_see(user, c)]
         hits = own if picks else own + [c for c in hits if c not in own]
+    if public and not hits and re.search(r"\b(stock|available)\b", question.lower()):
+        hits = catalog_chunks(store)  # the model must not guess what we have
     if not hits:
         return llm.chat(LLM_SYSTEM, question), f"via LLM · {llm.CHAT_MODEL}"
 
@@ -118,8 +121,9 @@ def catalog_answer(store, question, user):
             parts.append("Out of stock: " + "; ".join(f'"{b["title"]}"' for b in out) + ".")
         return " ".join(parts), tag
     # a list of the books that are in or out of stock
-    listing = re.search(r"\b(?:which|what|any|list|show)\b.*\b(out of stock|in stock|available)\b", q)
-    if listing and not re.search(r"\bdo you (have|sell|carry)\b", q):
+    listing = re.match(r"(?:which|what|whats|list|show|are there any)\b.*(\bout of stock|\bin stock|\bbooks?\b.*\bavailable)\b",
+                       q.replace("'", ""))
+    if listing and not _names_a_kind(q, store):
         out = listing.group(1) == "out of stock"
         books = [b for b in store.books if (b["stock"] == 0) == out]
         what = "out of stock" if out else "in stock"
@@ -130,10 +134,17 @@ def catalog_answer(store, question, user):
     # "do you have X in stock?" where X is not one of our books
     for pattern in LOOKING_FOR:
         m = pattern.search(q)
-        if m and m.group(1).split()[0] not in NOT_A_TITLE and _asks_about_a_book(q, m.group(1), question, store):
+        if m and m.group(1).split()[0] not in NOT_A_TITLE and _asks_about_a_book(q, m.group(1), store):
             return (f'Sorry, "{m.group(1).title()}" is not in Novelty\'s catalog, so we do not have it. '
                     "You can browse the books we do have on the Browse page."), tag
     return None
+
+
+def _is_public(question):
+    """True for a question about stock or prices. Those are never refused; private text is left out of the answer."""
+    q = question.lower().replace("sold out", "out of stock")
+    return bool(re.search(r"\b(stock|available|for sale|prices?|costs?)\b", q) and not PRIVATE_MONEY.search(q)
+                and not re.search(r"\b(customers?|users?|accounts?|balances?|deposit\w*|fines?)\b", q))
 
 
 def _mentions(q, title):
@@ -145,16 +156,17 @@ def _mentions(q, title):
     return any(re.search(rf"(?<![a-z0-9]){re.escape(name)}(?![a-z0-9])", q) for name in {t, short} if len(name) > 3)
 
 
-def _asks_about_a_book(q, subject, original, store):
+def _names_a_kind(words, store):
+    """True if the words name a category or an author, as in "horror books"."""
+    return bool(set(words.split()) & {w for b in store.books for w in (b["category"] + " " + b["author"]).lower().split()})
+
+
+def _asks_about_a_book(q, subject, store):
     """Only call something a missing book when the question clearly looks for a book, not a store service
-    ("is the help desk available?") or a whole kind of books ("do you have horror books?"). "In stock" or
-    "for sale" settle it; with weaker wording ("available", "do you carry") the title must be capitalized."""
-    kinds = {w for b in store.books for w in (b["category"] + " " + b["author"]).lower().split()}
-    if set(subject.split()) & (kinds | {"books", "novels"}):
+    ("is Wi-Fi available?") or a whole kind of books ("do you have horror books?")."""
+    if _names_a_kind(subject, store) or set(subject.split()) & {"books", "novels"}:
         return False
-    if re.search(r"\b(in stock|for sale|copies)\b", q):
-        return True
-    return any(w[0].isupper() for w in original.split()[1:] if w[0].isalpha())
+    return bool(re.search(r"\b(in stock|for sale|copies)\b", q))
 
 
 def _book_line(b, user):
