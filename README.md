@@ -1,5 +1,6 @@
 # CSC32200-project — Novelty
 
+For easy install please use the github page website and use the install buttons : https://wesleyp2006.github.io/CSC32200-project/#install 
 AI enabled desktop bookstore for CSC 32200. Python 3.9+. Install what it needs first: `pip install -r requirements.txt`.
 
 - Run the app: `python3 -m novelty.gui`
