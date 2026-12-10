@@ -265,7 +265,7 @@ class App(tk.Tk):
 
     def browse(self):
         start, self.browse_start = getattr(self, "browse_start", {}), {}  # a shortcut from the home page
-        self.heading("Browse and search", "Find a book by its title, author, category or cover")
+        self.heading("Browse and search", "Find a book by its title, author, category or a picture from it")
         results, side = ui.columns(self.body)
         box = ui.panel(side)
         cats = ["Any"] + sorted({b["category"] for b in self.store.books})
@@ -306,7 +306,7 @@ class App(tk.Tk):
         ui.put(ui.Button(box, "Reset filters", reset, "line"))
         gui_search.image_search_bar(self, box, shown)
         self.bind("<Return>", go)
-        if start.get("image"):  # coming back to the results of a search by cover image
+        if start.get("image"):  # coming back to the results of a search by picture
             by_id = {b["book_id"]: b for b in self.store.books}
             self.browse_state = dict(start)
             gui_search.show_image_hits(self, shown, [by_id[i] for i in start["image"] if i in by_id])

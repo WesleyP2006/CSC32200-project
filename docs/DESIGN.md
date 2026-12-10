@@ -11,7 +11,7 @@ The SRS leaves these open or asks for something heavier than needed. Defaults be
 | GUI toolkit | PyQt6 *or* CustomTkinter | **plain `tkinter`** | Ships with Python, zero installs. Swap to CustomTkinter later if looks matter; the widgets have the same names. |
 | Face ID | YOLO detect + a YOLO *classifier trained per user* | **YOLO detects the face, OpenCV LBPH identifies it** | Training a YOLO classifier at registration takes minutes and a GPU helps. LBPH trains in <1 s on a laptop from ~10 crops. Still "a simple YOLO-based procedure" per the constraint. |
 | Voice ID | MFCC + classifier | MFCC (librosa) + **sklearn KNN** | Smallest classifier that works with 3–5 samples per user. |
-| Picture search | "picture of a cover or figure" | **OpenCV ORB feature match** against stored covers, return every book with enough matches, best first | No extra model, no embeddings. Works for photos of covers; weak on arbitrary illustrations — accepted. |
+| Picture search | "picture of a cover or figure" | **OpenCV ORB feature match** against stored covers and illustrations, return every book with enough matches, best first | No extra model, no embeddings. Finds only pictures we have stored: 8 covers and 8 illustrations from 3 of the books. |
 | RAG | "finds related text in local files" | Ollama `nomic-embed-text` + **plain-Python cosine similarity** over chunks cached in `data/rag_cache/` (keyword overlap if the embedding model is missing) | No vector DB, no numpy. A few hundred chunks search in milliseconds. |
 | Recommendations | "based on browsing and purchase history" | Top-rated unbought books in the **categories the customer buys (×3) and opens most**; visitors and the SU get the most purchased and opened books | Opened books are counted in `data/views.json`. |
 | Rating weight | "greater weight to verified purchasers" | purchaser = 2, other = 1 | Any number works; pick one. |
@@ -86,7 +86,7 @@ Rules that keep it simple:
 ### `core/catalog.py`
 - `browse(category, author, since, keyword, sort)` — **every filter that is filled in applies together** (keyword, category, author substring, added-since date). `since` goes through `parse_date()` ("YYYY-MM-DD"; anything else ⇒ `NoveltyError`). `sort` is one of `SORTS` (best match = keyword relevance, newest, title, price, rating); sorting never adds or removes books.
 - Keyword search lives in `core/search.py`: `keyword_search(q)` — every word must appear in title/author/category. `browse()` calls it, then applies the other filters to its result.
-- Picture search lives there too: `image_search(photo)` compares the photo's ORB features with each cover's; returns books with ≥ 25 matches, best first, or none. Invalid image ⇒ `NoveltyError`.
+- Picture search lives there too: `image_search(photo)` compares the photo's ORB features with those of each cover and illustration (`data/figures/<book_id>_<n>.jpg`, public-domain drawings from Project Gutenberg); returns books with ≥ 25 matches, best first, or none. Invalid image ⇒ `NoveltyError`.
 - `recommend(user)` — see §1. `recommend_with_reasons(user)` returns the same three books with a one-line reason ("Popular: 13 copies sold, 4 views" or "Because you buy and browse Romance"): both numbers are counted from books.json and views.json, nothing is guessed.
 - `order_lists()` — `(to_order, no_order)` from weighted averages, books with > 3 ratings only.
 - `add_book(fields)` — validate, `next_id("b")`, append, save.
@@ -190,7 +190,7 @@ ChatScreen ─thread─▶ chat.answer(q, user)
 |---|---|---|
 | 01 | catalog.recommend | books, ratings, transactions |
 | 02 | catalog.browse | books |
-| 03 | search.keyword_search / image_search | books, covers |
+| 03 | search.keyword_search / image_search | books, covers, figures |
 | 04 | catalog + reviews.weighted_avg | books, ratings |
 | 05 | auth.register | users, biometrics/ |
 | 06 | auth.login_* / logout | users |

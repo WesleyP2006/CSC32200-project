@@ -4,7 +4,7 @@ To register, open Register in the menu and enroll your face. Novelty has no pass
 
 Finding books
 
-The home page shows three recommended books. Browse filters the catalog by category, author or the date a book was added, and finds books by keyword. You can also search with a picture of a book cover.
+The home page shows three recommended books. Browse filters the catalog by category, author or the date a book was added, and finds books by keyword. You can also search with a picture of a book cover or an illustration from a book.
 
 Adding money
 
